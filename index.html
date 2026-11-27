@@ -216,6 +216,19 @@ body{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-se
 .navbar button:not(:disabled):hover{border-color:var(--acc);color:var(--acc)}
 .back{color:var(--acc)}
 .toast{background:var(--side)}
+.tktabs{display:flex;gap:6px;flex-wrap:wrap}
+.tkt{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;color:var(--ink2)}
+.tkt.on{background:var(--c);border-color:var(--c);color:#fff}
+.card h3:has(.tktabs){flex-wrap:wrap;gap:10px}
+.tklist{display:grid;grid-template-columns:1fr;gap:2px 18px;max-height:460px;overflow-y:auto;padding-right:4px}
+.tkr{display:flex;align-items:center;gap:10px;padding:9px 8px;border-radius:10px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--soft)}
+.tkr:hover{background:var(--soft)}
+.tkr input{width:18px;height:18px;accent-color:var(--c);flex:none;cursor:pointer}
+.tkn{flex:none;min-width:38px;font-size:12px;font-weight:700;color:var(--c)}
+.tkq{flex:1;line-height:1.35}
+.tkr.done .tkq{color:var(--muted);text-decoration:line-through}
+.tko{flex:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--acc)}
+@media (min-width:1100px){.tklist{grid-template-columns:1fr 1fr}}
 @media (min-width:768px){.kpis{grid-template-columns:repeat(4,1fr)}}
 @media (min-width:768px){.main{max-width:none;margin:0}}
 @media (min-width:1100px){.main{max-width:none;padding:36px 40px 140px}.dgrid{grid-template-columns:1.1fr 1fr}.dgrid .wide{grid-column:1/-1}}
@@ -830,7 +843,7 @@ var NOTES={
   function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
   function $(id){return document.getElementById(id)}
   var panel=$('panel'),scrim=$('scrim'),list=$('list'),main=$('main'),nav=$('nav'),q=$('q'),seg=$('seg');
-  var filter='all', term='';
+  var filter='all', term='', trackTab='js';
   var byId={}; DATA.forEach(function(d,i){
     d.idx=i; byId[d[0]]=d;
     if(typeof NOTES!=='undefined' && NOTES[d[0]]) d[6]=NOTES[d[0]];
@@ -920,7 +933,25 @@ var NOTES={
     var ul=el('div','upn'),nx=DATA.filter(function(d){return !ticked(d[0]).p}).slice(0,6);
     if(!nx.length)ul.appendChild(el('div','empty','All questions practised!'));
     nx.forEach(function(d){var b=el('button','up');b.style.setProperty('--c',PARTS[d[1]].c);b.appendChild(el('span','tag',d[1].toUpperCase()+' '+d[0].split('-')[1]));b.appendChild(el('span','',d[2]));b.appendChild(el('span','go','→'));b.onclick=function(){go(d[0])};ul.appendChild(b)});
-    un.appendChild(ul);g.appendChild(un);main.appendChild(g);
+    un.appendChild(ul);g.appendChild(un);
+    var tk=el('section','card wide');var tkh=el('h3','','Coverage tracker');
+    var tabs=el('div','tktabs');
+    ['js','ts','ng'].forEach(function(p){var st2=DATA.filter(function(d){return d[1]===p});var dn=st2.filter(function(d){return ticked(d[0]).p}).length;
+      var tb=el('button','tkt'+(trackTab===p?' on':''),PARTS[p].name+' '+dn+'/'+st2.length);tb.style.setProperty('--c',PARTS[p].c);
+      tb.onclick=function(){trackTab=p;renderHome()};tabs.appendChild(tb)});
+    tkh.appendChild(tabs);tk.appendChild(tkh);
+    var tl=el('div','tklist');
+    DATA.filter(function(d){return d[1]===trackTab}).forEach(function(d){
+      var s0=ticked(d[0]);var row=el('label','tkr'+(s0.p?' done':''));row.style.setProperty('--c',PARTS[d[1]].c);
+      var cbx=el('input');cbx.type='checkbox';cbx.checked=!!s0.p;
+      cbx.onchange=function(){var cur=ticked(d[0]);cur.p=cbx.checked;if(!cur.p)cur.c=false;st[d[0]]=cur;save();updateProg();renderList();var y=window.scrollY,ly=tl.scrollTop;renderHome();window.scrollTo(0,y);var n=document.querySelector('.tklist');if(n)n.scrollTop=ly};
+      row.appendChild(cbx);row.appendChild(el('span','tkn','Q'+d[0].split('-')[1]));
+      var tt=el('span','tkq',d[2]);row.appendChild(tt);
+      if(s0.c)row.appendChild(el('span','tkc','⭐'));
+      var op=el('button','tko','Open');op.onclick=function(e){e.preventDefault();go(d[0])};row.appendChild(op);
+      tl.appendChild(row)});
+    tk.appendChild(tl);g.appendChild(tk);
+    main.appendChild(g);
     nav.classList.add('hidden');
   }
 
