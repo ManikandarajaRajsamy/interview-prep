@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#241a3d">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <title>Interview Prep: 275 Questions</title>
 <style>
 :root{
@@ -149,6 +150,27 @@ pre{margin:0;padding:4px 16px 18px;color:#eef1f8;font-size:15px;line-height:1.6;
   .parts{grid-template-columns:repeat(3,1fr)}
   .block p{font-size:19px}
 }
+/* ---------- polish theme ---------- */
+body{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:radial-gradient(1200px 600px at 100% -10%,#e9e2ff 0,transparent 60%),radial-gradient(900px 500px at -10% 110%,#e3f0ff 0,transparent 55%),var(--bg);background-attachment:fixed}
+.top{background:linear-gradient(120deg,#2a1b5c,#4b2fa8 55%,#6d4ae0);box-shadow:0 6px 24px rgba(60,30,140,.25)}
+.hero{background:linear-gradient(135deg,#2a1b5c 0%,#4b2fa8 50%,#8a5cf6 100%);box-shadow:0 18px 40px -12px rgba(75,47,168,.55);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:rgba(255,255,255,.08)}
+.hero h1{font-weight:800;letter-spacing:-.5px}
+.btn{box-shadow:0 4px 14px rgba(0,0,0,.15);transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.howto,.block,.pcard{border-color:#ebe6f7;box-shadow:0 1px 2px rgba(36,26,61,.04),0 8px 24px -8px rgba(36,26,61,.12)}
+.pcard{transition:transform .18s,box-shadow .18s}
+.pcard:hover{transform:translateY(-3px);box-shadow:0 14px 30px -10px rgba(75,47,168,.35)}
+.bar span{background:linear-gradient(90deg,var(--c),color-mix(in srgb,var(--c) 60%,#fff))}
+.seg button.on,.navbar button:not(:disabled):hover{background:linear-gradient(120deg,#4b2fa8,#6d4ae0);color:#fff;border-color:transparent}
+.item:hover{background:var(--soft)}
+.item.cur{background:linear-gradient(90deg,#ece6f8,#f7f4fd)}
+.say{background:linear-gradient(135deg,#efe9fb,#f6f2fe);border:1px solid #e1d8f6}
+.qtitle{letter-spacing:-.4px}
+.codewrap{box-shadow:0 12px 30px -10px rgba(20,10,50,.5)}
+.navbar{background:rgba(255,255,255,.85);backdrop-filter:blur(12px)}
+.navbar button{transition:all .15s}
+.toast{background:linear-gradient(120deg,#4b2fa8,#6d4ae0)}
 </style>
 </head>
 <body>
