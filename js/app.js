@@ -712,7 +712,7 @@
 
     var acc = card('Account & data');
     if (S.backend.mode === 'supabase') {
-      acc.appendChild(el('p', '', 'Signed in as ' + (S.Auth.user.email || 'user') + '. Data is stored in Supabase.'));
+      acc.appendChild(el('p', '', 'Signed in as ' + S.Auth.displayName() + '. Data is stored in Supabase.'));
       var local = new window.Store.LocalBackend();
       if (local.db.progress.length || local.db.practice_history.length) acc.appendChild(btn('Import ' + local.db.progress.length + ' progress records from this browser', 'btn ghost', function () { importLocal(local); }));
       acc.appendChild(btn('Sign out', 'btn ghost', function () { S.Auth.signOut().then(function () { location.hash = '#/'; location.reload(); }); }));
@@ -737,46 +737,46 @@
     var c = el('div', 'login card');
     add(c, el('div', 'logo', '◆'), el('h1', '', 'Interview Prep'), el('p', 'muted', 'Sign in to sync your study plan, progress and revisions.'));
     var f = el('form', 'login-form'); f.noValidate = true;
-    var em = el('input', 'search'); em.type = 'email'; em.placeholder = 'Email'; em.autocomplete = 'email'; em.required = true;
+    var phoneRow = el('div', 'phone-row');
+    var cc = el('select', 'search cc');
+    [['91', '+91 India'], ['1', '+1 US/Canada'], ['44', '+44 UK'], ['971', '+971 UAE'], ['65', '+65 Singapore'], ['61', '+61 Australia']].forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; cc.appendChild(op); });
+    var ph = el('input', 'search'); ph.type = 'tel'; ph.inputMode = 'numeric'; ph.placeholder = 'Mobile number'; ph.autocomplete = 'tel-national'; ph.maxLength = 15;
+    add(phoneRow, cc, ph);
     var pw = el('input', 'search'); pw.type = 'password'; pw.placeholder = 'Password (min 6 characters)'; pw.autocomplete = 'current-password';
     var msg = el('p', 'login-msg'); msg.setAttribute('role', 'status');
-    add(f, em, pw);
+    add(f, phoneRow, pw);
     function say(text, bad) { msg.textContent = text; msg.className = 'login-msg ' + (bad ? 'bad' : 'good'); }
+    function digits() { return ph.value.replace(/\D/g, '').replace(/^0+/, ''); }
     function friendly(e) {
       var m = (e && e.message) || String(e);
-      if (/invalid login credentials/i.test(m)) return 'Wrong email or password. New here? Click Create account.';
-      if (/email not confirmed/i.test(m)) return 'Please confirm your email first. Check your inbox (and spam) for the Supabase link.';
-      if (/already registered|already been registered/i.test(m)) return 'This email already has an account. Click Sign in.';
-      if (/rate limit|too many|for security purposes/i.test(m)) return 'Please wait a minute before trying again. If you just clicked Create account, check your email for the confirmation link.';
+      if (/invalid login credentials/i.test(m)) return 'Wrong mobile number or password. New here? Click Create account.';
+      if (/already registered|already been registered|already exists/i.test(m)) return 'This mobile number already has an account. Click Sign in.';
+      if (/rate limit|too many|for security purposes/i.test(m)) return 'Please wait a minute before trying again.';
       return m;
     }
-    function valid(needPw) {
-      var e = em.value.trim();
-      if (!e) { say('Enter your email address.', true); em.focus(); return false; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { say('That email address does not look right.', true); em.focus(); return false; }
-      if (needPw && pw.value.length < 6) { say('Password must be at least 6 characters.', true); pw.focus(); return false; }
+    function valid() {
+      var d = digits();
+      if (!d) { say('Enter your mobile number.', true); ph.focus(); return false; }
+      if (cc.value === '91' ? !/^[6-9]\d{9}$/.test(d) : !/^\d{6,14}$/.test(d)) { say(cc.value === '91' ? 'Enter a valid 10-digit Indian mobile number.' : 'That mobile number does not look right.', true); ph.focus(); return false; }
+      if (pw.value.length < 6) { say('Password must be at least 6 characters.', true); pw.focus(); return false; }
       return true;
     }
     function busy(b, on) { b.disabled = on; }
     var bIn = btn('Sign in', 'btn', function () {
-      if (!valid(true)) return; busy(bIn, true); say('Signing in…');
-      S.Auth.signInPassword(em.value.trim(), pw.value).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bIn, false); });
+      if (!valid()) return; busy(bIn, true); say('Signing in…');
+      S.Auth.signInPhone(cc.value, digits(), pw.value).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bIn, false); });
     });
     bIn.type = 'submit';
     var bUp = btn('Create account', 'btn ghost', function () {
-      if (!valid(true)) return; busy(bUp, true); say('Creating your account…');
-      S.Auth.signUp(em.value.trim(), pw.value).then(function (d) {
-        if (d && d.session) say('Account created. Signing you in…');
-        else say('Account created. Open the "Confirm your signup" email (check spam), click the link, then sign in.');
+      if (!valid()) return; busy(bUp, true); say('Creating your account…');
+      S.Auth.signUpPhone(cc.value, digits(), pw.value).then(function (d) {
+        say(d && d.session ? 'Account created. Signing you in…' : 'Account created. Click Sign in.');
       }).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bUp, false); });
-    });
-    var bLink = btn('Email me a link', 'btn ghost', function () {
-      if (!valid(false)) return; busy(bLink, true);
-      S.Auth.magicLink(em.value.trim()).then(function () { say('Sign-in link sent to ' + em.value.trim() + '. Open it on this device.'); }).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bLink, false); });
     });
     f.onsubmit = function (e) { e.preventDefault(); bIn.click(); };
     var row = el('div', 'acts');
-    add(row, bIn, bUp, bLink);
+    add(row, bIn, bUp);
+    f.appendChild(el('p', 'muted small', 'Your mobile number is your login ID. No SMS is sent. Keep your password safe; it cannot be reset by SMS.'));
     add(f, row, msg);
     c.appendChild(f); main.appendChild(c);
     nav.classList.add('hidden');

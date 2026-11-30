@@ -66,8 +66,8 @@ Difficulty is not in the original data, so it is derived: coding tasks ("Write/I
 3. **Authentication → URL Configuration:**
    - Site URL: `https://manikandarajarajsamy.github.io/interview-prep/`
    - Redirect URLs: add `https://manikandarajarajsamy.github.io/interview-prep/` and `http://localhost:8080/`
-4. **Authentication → Providers:** Email is on by default. For Google, enable it and add OAuth credentials from
-   Google Cloud Console (authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`).
+4. **Sign-in method:** mobile number + password (no SMS, so it stays free). The number is mapped to an internal
+   login id, so keep **Email** provider enabled and **Confirm email** turned off (the setup script does this).
 5. **Project Settings → API:** copy the *Project URL* and the *anon / publishable* key.
    Do **not** use the `service_role` / secret key anywhere in this project.
 
@@ -82,7 +82,7 @@ Difficulty is not in the original data, so it is derived: coding tasks ("Write/I
 
 Routing uses the URL hash (`#/planner`, `#/q/js-12`), so refreshing any screen works on GitHub Pages.
 
-After you sign in for the first time, **Study Plan Settings → Import progress from this browser** copies any local-mode
+After you create an account with your mobile number, **Study Plan Settings → Import progress from this browser** copies any local-mode
 progress into your account.
 
 ## Local development

@@ -38,7 +38,13 @@
     redirectUrl: function () { return location.origin + location.pathname; },
     signInPassword: function (email, pw) { return Auth.client.auth.signInWithPassword({ email: email, password: pw }).then(chk); },
     signUp: function (email, pw) { return Auth.client.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
-    magicLink: function (email) { return Auth.client.auth.signInWithOtp({ email: email, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
+    /* Mobile number + password. The number is mapped to an internal login id (never shown, no email is sent). */
+    phoneId: function (cc, num) { return 'm' + cc + num + '@phone.interview-prep.app'; },
+    signInPhone: function (cc, num, pw) { return Auth.signInPassword(Auth.phoneId(cc, num), pw); },
+    signUpPhone: function (cc, num, pw) {
+      return Auth.client.auth.signUp({ email: Auth.phoneId(cc, num), password: pw, options: { data: { phone: '+' + cc + num, display_name: '+' + cc + num } } }).then(chk);
+    },
+    displayName: function () { var u = Auth.user || {}; return (u.user_metadata && u.user_metadata.phone) || u.email || 'user'; },
 
     signOut: function () { return Auth.client.auth.signOut().then(chk); }
   };

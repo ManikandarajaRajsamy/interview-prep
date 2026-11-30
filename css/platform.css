@@ -212,3 +212,5 @@ body.auth .panel,body.auth .top{display:none}
 .login-msg{margin:0;font-size:14px;min-height:20px}
 .login-msg.bad{color:#b3261e}
 .login-msg.good{color:#0b7a55}
+.phone-row{display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px}
+.phone-row .cc{padding-left:10px;padding-right:6px}
