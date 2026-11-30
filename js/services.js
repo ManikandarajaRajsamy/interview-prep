@@ -39,7 +39,7 @@
     signInPassword: function (email, pw) { return Auth.client.auth.signInWithPassword({ email: email, password: pw }).then(chk); },
     signUp: function (email, pw) { return Auth.client.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
     magicLink: function (email) { return Auth.client.auth.signInWithOtp({ email: email, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
-    google: function () { return Auth.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: Auth.redirectUrl() } }).then(chk); },
+
     signOut: function () { return Auth.client.auth.signOut().then(chk); }
   };
   function chk(r) { if (r.error) throw r.error; return r.data; }

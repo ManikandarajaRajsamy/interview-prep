@@ -736,10 +736,6 @@
     main.innerHTML = '';
     var c = el('div', 'login card');
     add(c, el('div', 'logo', '◆'), el('h1', '', 'Interview Prep'), el('p', 'muted', 'Sign in to sync your study plan, progress and revisions.'));
-    c.appendChild(btn('Continue with Google', 'btn ghost wide', function () {
-      S.Auth.google().catch(function (e) { toast(/provider is not enabled|Unsupported provider/i.test(e.message) ? 'Google sign-in is not set up yet. Use email and password.' : friendly(e), true); });
-    }));
-    c.appendChild(el('div', 'or', 'or'));
     var f = el('form', 'login-form'); f.noValidate = true;
     var em = el('input', 'search'); em.type = 'email'; em.placeholder = 'Email'; em.autocomplete = 'email'; em.required = true;
     var pw = el('input', 'search'); pw.type = 'password'; pw.placeholder = 'Password (min 6 characters)'; pw.autocomplete = 'current-password';
@@ -751,7 +747,7 @@
       if (/invalid login credentials/i.test(m)) return 'Wrong email or password. New here? Click Create account.';
       if (/email not confirmed/i.test(m)) return 'Please confirm your email first. Check your inbox (and spam) for the Supabase link.';
       if (/already registered|already been registered/i.test(m)) return 'This email already has an account. Click Sign in.';
-      if (/rate limit|too many/i.test(m)) return 'Too many emails sent. Wait a few minutes and try again.';
+      if (/rate limit|too many|for security purposes/i.test(m)) return 'Please wait a minute before trying again. If you just clicked Create account, check your email for the confirmation link.';
       return m;
     }
     function valid(needPw) {
