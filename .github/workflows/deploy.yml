@@ -33,9 +33,7 @@ jobs:
           cp -r index.html css js _site/
           touch _site/.nojekyll
           # cache-busting: every deploy gets new asset URLs so browsers never run stale code
-          V=${GITHUB_SHA::8}
-          sed -i -E "s#(href|src)=\"(css|js)/([^\"?]+)\"#=\"/?v=$V\"#g" _site/index.html
-          grep -c "?v=$V" _site/index.html
+          node scripts/version-assets.js _site/index.html "${GITHUB_SHA::8}"
           node -e "
             const fs=require('fs');
             const url=process.env.SUPABASE_URL||'', key=process.env.SUPABASE_ANON_KEY||'';

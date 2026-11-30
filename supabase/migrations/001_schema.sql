@@ -200,8 +200,10 @@ drop policy if exists "own history insert" on public.practice_history;
 create policy "own history insert" on public.practice_history for insert to authenticated with check (user_id = auth.uid());
 
 -- Atomic practice recording (one transaction) --------------------------------
+drop function if exists public.record_practice(text,int,int,text,text,date,jsonb);
 create or replace function public.record_practice(
-  p_question_id text, p_confidence int, p_duration int, p_type text, p_status text, p_today date, p_intervals jsonb
+  p_question_id text, p_confidence int, p_duration int, p_type text, p_status text, p_today date, p_intervals jsonb,
+  p_history_id uuid default null, p_revision_id uuid default null
 ) returns void language plpgsql security invoker set search_path = public as $$
 declare
   v_uid uuid := auth.uid();
@@ -218,8 +220,8 @@ begin
   select attempt_count + 1 into v_attempt from question_progress
    where user_id = v_uid and question_id = p_question_id for update;
 
-  insert into practice_history(user_id, question_id, practice_date, attempt_number, confidence_rating, duration_minutes, practice_type)
-  values (v_uid, p_question_id, p_today, v_attempt, p_confidence, greatest(coalesce(p_duration,0),0), p_type);
+  insert into practice_history(id, user_id, question_id, practice_date, attempt_number, confidence_rating, duration_minutes, practice_type)
+  values (coalesce(p_history_id, gen_random_uuid()), v_uid, p_question_id, p_today, v_attempt, p_confidence, greatest(coalesce(p_duration,0),0), p_type);
 
   update revision_schedule
      set revision_status = case when p_type = 'revision' then 'completed' else 'cancelled' end,
@@ -227,7 +229,7 @@ begin
    where user_id = v_uid and question_id = p_question_id and revision_status = 'pending';
 
   v_next := p_today + coalesce((p_intervals ->> p_confidence::text)::int, 1);
-  insert into revision_schedule(user_id, question_id, revision_date, revision_status) values (v_uid, p_question_id, v_next, 'pending');
+  insert into revision_schedule(id, user_id, question_id, revision_date, revision_status) values (coalesce(p_revision_id, gen_random_uuid()), v_uid, p_question_id, v_next, 'pending');
 
   update question_progress set
     status = p_status,
@@ -244,4 +246,4 @@ begin
    where q.session_id = s.id and q.user_id = v_uid and q.question_id = p_question_id
      and q.completion_status = 'pending' and s.session_date <= p_today and s.status not in ('missed','rescheduled','superseded');
 end $$;
-grant execute on function public.record_practice(text,int,int,text,text,date,jsonb) to authenticated;
+grant execute on function public.record_practice(text,int,int,text,text,date,jsonb,uuid,uuid) to authenticated;

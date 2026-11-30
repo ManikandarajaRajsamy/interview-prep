@@ -69,7 +69,8 @@ function text(w) { return w.document.getElementById('main').textContent; }
   }
   assert.strictEqual(w.location.hash, '#/q/ts-5', 'legacy #q= links redirect');
   await go(w, '#/list/remaining');
-  assert.ok(/267 of 267 questions/.test(text(w)), 'remaining list count shown');
+  assert.strictEqual(w.document.querySelectorAll('.qrow').length, 267, 'remaining list shows 267 rows');
+  assert.ok(![...w.document.querySelectorAll('.qrow .chip')].some(c => /Practised|Confident/.test(c.textContent)), 'no practised rows in Remaining');
   await go(w, '#/');
   assert.ok(text(w).includes("Today's study plan") && text(w).includes('Weekly performance') && text(w).includes('Coverage tracker'));
   const projDays = S().DayPlanner.projection().days.filter(d => d.type === 'study').length;

@@ -52,21 +52,46 @@
 
   /* ---------- load ---------- */
   S.init = function () {
-    S.backend = Auth.user ? new root.Store.SupabaseBackend(Auth.client, Auth.user.id) : new root.Store.LocalBackend();
+    if (Auth.user) {
+      var ob = new root.Store.OptimisticBackend(new root.Store.SupabaseBackend(Auth.client, Auth.user.id), 'prep-cache:' + Auth.user.id);
+      ob.onSyncState = function (n) { document.body.classList.toggle('syncing', n > 0); };
+      ob.onSyncError = function (e) {
+        console.error(e); if (S.notify) S.notify('Could not save a change (' + (e && e.message || e) + '). Reloading your data…', true);
+        S.reload().then(function () { if (S.onLiveUpdate) S.onLiveUpdate(); });
+      };
+      S.backend = ob;
+      var prepare = function () { return (S.data.settingsRow ? Promise.resolve() : Settings.save(P.DEFAULT_SETTINGS, true)).then(function () { return Planner.ensureToday(); }); };
+      if (ob.fromCache) {
+        // Open instantly from the cached copy, then refresh from the server in the background.
+        build(ob.snapshot());
+        S.reload().then(prepare).then(function () { if (S.onLiveUpdate) S.onLiveUpdate(); }).catch(function () { /* already reported */ });
+        return Promise.resolve();
+      }
+      return S.reload().then(prepare);
+    }
+    S.backend = new root.Store.LocalBackend();
     return S.reload().then(function () {
       if (!S.data.settingsRow) return Settings.save(P.DEFAULT_SETTINGS, true);
     }).then(function () { return Planner.ensureToday(); });
   };
+  /* Rebuild from the in-memory copy (instant) after a change; server sync happens in the background. */
+  S.refresh = function () {
+    if (S.backend && S.backend.snapshot) { build(S.backend.snapshot()); return Promise.resolve(); }
+    return S.reload();
+  };
   S.reload = function () {
-    return guard(S.backend.loadAll()).then(function (d) {
+    return guard(S.backend.loadAll()).then(build);
+  };
+  function build(d) {
+    {
       var data = { progress: {}, history: d.practice_history, revisions: d.revision_schedule, goals: d.daily_goals,
         sessions: d.study_sessions, sessionQs: d.study_session_questions, settingsRow: d.settings };
       d.progress.forEach(function (r) { data.progress[r.question_id] = r; });
       data.history.sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
       data.settings = P.normalizeSettings(d.settings);
       S.data = data; changed();
-    });
-  };
+    }
+  }
 
   /* ---------- TopicsService ---------- */
   var Topics = S.Topics = {
@@ -106,7 +131,7 @@
     isDone: function (qid) { var s = Progress.status(qid); return s === 'PRACTISED' || s === 'CONFIDENT'; },
     label: function (s) { return STATUS_LABEL[s]; }, confLabel: function (c) { return CONF_LABEL[c]; }, STATUS: STATUS,
     setLearning: function (qid) {
-      return guard(S.backend.upsertProgress({ question_id: qid, status: 'LEARNING' })).then(S.reload);
+      return guard(S.backend.upsertProgress({ question_id: qid, status: 'LEARNING' })).then(S.refresh);
     },
     /* Records an explicit practice attempt (the only thing that increments attempt_count). */
     record: function (qid, confidence, opts) {
@@ -115,12 +140,12 @@
       var type = opts.type || (wasDone ? 'revision' : 'new');
       var status = opts.status || (pr.status === 'CONFIDENT' && confidence >= 4 ? 'CONFIDENT' : 'PRACTISED');
       return guard(S.backend.recordPractice({ question_id: qid, confidence: +confidence, duration: Math.max(1, Math.min(120, opts.duration || 1)),
-        type: type, status: status, today: D.today(), intervals: S.data.settings.revision_settings.intervals })).then(S.reload);
+        type: type, status: status, today: D.today(), intervals: S.data.settings.revision_settings.intervals })).then(S.refresh);
     },
     markConfident: function (qid, opts) {
       if (!Progress.isDone(qid)) return Progress.record(qid, 5, { status: 'CONFIDENT', duration: opts && opts.duration });
       var pr = Progress.get(qid);
-      return guard(S.backend.upsertProgress({ question_id: qid, status: 'CONFIDENT', confidence_level: Math.max(4, pr.confidence_level || 0) })).then(S.reload);
+      return guard(S.backend.upsertProgress({ question_id: qid, status: 'CONFIDENT', confidence_level: Math.max(4, pr.confidence_level || 0) })).then(S.refresh);
     },
     changeConfidence: function (qid, c) {
       var pr = Progress.get(qid), old = pr.confidence_level || 0, today = D.today();
@@ -136,7 +161,7 @@
         var patch = { question_id: qid, confidence_level: +c };
         if (Progress.isDone(qid)) patch.next_revision_at = target;
         return S.backend.upsertProgress(patch);
-      })).then(S.reload);
+      })).then(S.refresh);
     }
   };
 
@@ -172,7 +197,7 @@
       var pending = Revisions.pendingFor(qid);
       var op = pending ? S.backend.update('revision_schedule', pending.id, { revision_date: date })
         : S.backend.insert('revision_schedule', [{ question_id: qid, revision_date: date, revision_status: 'pending' }]);
-      return guard(op.then(function () { return S.backend.upsertProgress({ question_id: qid, next_revision_at: date }); })).then(S.reload);
+      return guard(op.then(function () { return S.backend.upsertProgress({ question_id: qid, next_revision_at: date }); })).then(S.refresh);
     },
     complete: function (qid, confidence, duration) { return Progress.record(qid, confidence, { type: 'revision', duration: duration }); },
     compliance: function (today) {
@@ -192,7 +217,7 @@
         javascript_daily_target: +n.javascript_daily_target, typescript_daily_target: +n.typescript_daily_target,
         angular_daily_target: +n.angular_daily_target, study_days: n.study_days.map(Number), weekly_review_day: +n.weekly_review_day,
         revision_settings: n.revision_settings };
-      var p = guard(S.backend.saveSettings(row)).then(S.reload);
+      var p = guard(S.backend.saveSettings(row)).then(S.refresh);
       return silent ? p : p.then(function () { return Planner.regenerateFuture(); });
     }
   };
@@ -233,8 +258,8 @@
         var goal = Planner.goal(today), type = P.dayType(st, today);
         // A goal can already exist when a session was rescheduled into today; the regular plan is still built once.
         var built = goal && Planner.sessionsOn(today).some(function (s) { return !Planner.isRescheduledIn(s); });
-        if (built || type === 'off') return n ? S.reload() : null;
-        return Planner.buildDay(today, type, goal).then(S.reload);
+        if (built || type === 'off') return n ? S.refresh() : null;
+        return Planner.buildDay(today, type, goal).then(S.refresh);
       }));
     },
     isRescheduledIn: function (s) { return /^Rescheduled: /.test(s.session_title); },
@@ -302,7 +327,7 @@
           .then(function () { return S.backend.update('study_sessions', s.id, { status: 'superseded' }); });
       }; });
       return guard(ops.reduce(function (p, f) { return p.then(f); }, Promise.resolve())
-        .then(S.reload).then(function () { var t = P.dayType(S.data.settings, today); return t === 'off' ? S.backend.update('daily_goals', g.id, { target_questions: 0 }) : Planner.buildDay(today, t, g); }).then(S.reload)).then(function () { return true; });
+        .then(S.refresh).then(function () { var t = P.dayType(S.data.settings, today); return t === 'off' ? S.backend.update('daily_goals', g.id, { target_questions: 0 }) : Planner.buildDay(today, t, g); }).then(S.refresh)).then(function () { return true; });
     },
     sessionStats: function (s) {
       var qs = Planner.questionsOf(s.id), done = qs.filter(function (q) { return q.completion_status === 'completed' || (s.session_type !== 'revision' && Progress.isDone(q.question_id) && q.completion_status !== 'carried_forward'); }).length;
@@ -317,8 +342,8 @@
       }
       return { total: qs.length, done: done, pending: qs.length - done, pct: qs.length ? done / qs.length * 100 : 0, status: status };
     },
-    start: function (s) { return s.status === 'upcoming' ? guard(S.backend.update('study_sessions', s.id, { status: 'in_progress' })).then(S.reload) : Promise.resolve(); },
-    complete: function (s) { return guard(S.backend.update('study_sessions', s.id, { status: 'completed' })).then(S.reload); },
+    start: function (s) { return s.status === 'upcoming' ? guard(S.backend.update('study_sessions', s.id, { status: 'in_progress' })).then(S.refresh) : Promise.resolve(); },
+    complete: function (s) { return guard(S.backend.update('study_sessions', s.id, { status: 'completed' })).then(S.refresh); },
     /* Move a session's pending questions to another date (kept in history as 'rescheduled'). */
     reschedule: function (s, date) {
       var pending = Planner.questionsOf(s.id).filter(function (q) { return q.completion_status === 'pending'; });
@@ -337,7 +362,7 @@
             return (rows.length ? S.backend.insert('study_session_questions', rows) : Promise.resolve())
               .then(function () { return add ? S.backend.update('daily_goals', g.id, { target_questions: (+g.target_questions || 0) + add }) : null; });
           });
-        })).then(S.reload);
+        })).then(S.refresh);
     },
     /* Day summary. Today/past use persisted sessions; future days use the projection. */
     day: function (date) {

@@ -23,7 +23,7 @@
     var pr = db.progress.filter(function (r) { return r.question_id === p.question_id; })[0];
     if (!pr) { pr = blankProgress(p.question_id); pr.id = uid(); pr.created_at = now; db.progress.push(pr); }
     var attempt = (pr.attempt_count || 0) + 1;
-    db.practice_history.push({ id: uid(), question_id: p.question_id, practice_date: p.today, attempt_number: attempt,
+    db.practice_history.push({ id: p.history_id || uid(), question_id: p.question_id, practice_date: p.today, attempt_number: attempt,
       confidence_rating: p.confidence, duration_minutes: p.duration || 0, practice_type: p.type, created_at: now });
     db.revision_schedule.forEach(function (r) {
       if (r.question_id === p.question_id && r.revision_status === 'pending') {
@@ -33,7 +33,7 @@
       }
     });
     var next = D.addDays(p.today, +p.intervals[p.confidence] || 1);
-    db.revision_schedule.push({ id: uid(), question_id: p.question_id, revision_date: next, revision_status: 'pending', completed_at: null, created_at: now, updated_at: now });
+    db.revision_schedule.push({ id: p.revision_id || uid(), question_id: p.question_id, revision_date: next, revision_status: 'pending', completed_at: null, created_at: now, updated_at: now });
     if (p.type === 'revision') pr.total_revision_count = (pr.total_revision_count || 0) + 1;
     pr.status = p.status; pr.confidence_level = p.confidence; pr.attempt_count = attempt;
     pr.first_practised_at = pr.first_practised_at || now; pr.last_practised_at = now; pr.next_revision_at = next; pr.updated_at = now;
@@ -128,9 +128,70 @@
   SupabaseBackend.prototype.recordPractice = function (p) {
     return this.client.rpc('record_practice', {
       p_question_id: p.question_id, p_confidence: p.confidence, p_duration: p.duration || 0,
-      p_type: p.type, p_status: p.status, p_today: p.today, p_intervals: p.intervals
+      p_type: p.type, p_status: p.status, p_today: p.today, p_intervals: p.intervals,
+      p_history_id: p.history_id || null, p_revision_id: p.revision_id || null
     }).then(unwrap);
   };
 
-  root.Store = { LocalBackend: LocalBackend, SupabaseBackend: SupabaseBackend, applyPractice: applyPractice, blankProgress: blankProgress, uid: uid };
+  // ---------------- Optimistic wrapper (instant UI, background sync) ----------------
+  /* Applies every change to an in-memory copy at once, so the screen updates without waiting,
+     then sends the same change to Supabase in order. The copy is cached in the browser so the
+     next visit opens instantly. On a failed save, onSyncError is called (the app reloads real data). */
+  function OptimisticBackend(remote, cacheKey) {
+    this.mode = remote.mode; this.remote = remote; this.cacheKey = cacheKey;
+    this.queue = Promise.resolve(); this.pending = 0; this.onSyncError = null; this.onSyncState = null;
+    var cached = null; try { cached = JSON.parse(localStorage.getItem(cacheKey) || 'null'); } catch (e) { cached = null; }
+    this.raw = cached; this.fromCache = !!cached;
+  }
+  OptimisticBackend.prototype._persist = function () { try { localStorage.setItem(this.cacheKey, JSON.stringify(this.raw)); } catch (e) { /* full or blocked */ } };
+  OptimisticBackend.prototype._send = function (fn) {
+    var self = this; self.pending++; if (self.onSyncState) self.onSyncState(self.pending);
+    self.queue = self.queue.then(fn).catch(function (e) { if (self.onSyncError) self.onSyncError(e); })
+      .then(function () { self.pending--; if (self.onSyncState) self.onSyncState(self.pending); });
+    return self.queue;
+  };
+  OptimisticBackend.prototype.idle = function () { return this.queue; };
+  /* Fresh copy from the server (after queued saves finish). */
+  OptimisticBackend.prototype.loadAll = function () {
+    var self = this;
+    return self.queue.then(function () { return self.remote.loadAll(); }).then(function (d) { self.raw = d; self._persist(); return clone(d); });
+  };
+  OptimisticBackend.prototype.snapshot = function () { return this.raw ? clone(this.raw) : null; };
+  OptimisticBackend.prototype.insert = function (table, rows) {
+    var now = nowIso(), db = this.raw, remote = this.remote;
+    rows = rows.map(function (r) { r = clone(r); r.id = r.id || uid(); r.created_at = now; r.updated_at = now; db[table].push(r); return r; });
+    this._persist();
+    var send = rows.map(function (r) { var x = clone(r); delete x.created_at; delete x.updated_at; return x; });
+    this._send(function () { return remote.insert(table, send); });
+    return Promise.resolve(clone(rows));
+  };
+  OptimisticBackend.prototype.update = function (table, id, patch) {
+    var row = this.raw[table].filter(function (r) { return r.id === id; })[0], remote = this.remote;
+    if (!row) return Promise.reject(new Error('Record not found'));
+    Object.keys(patch).forEach(function (k) { row[k] = patch[k]; }); row.updated_at = nowIso();
+    this._persist(); this._send(function () { return remote.update(table, id, patch); });
+    return Promise.resolve(clone(row));
+  };
+  OptimisticBackend.prototype.upsertProgress = function (row) {
+    var db = this.raw, now = nowIso(), remote = this.remote;
+    var cur = db.progress.filter(function (r) { return r.question_id === row.question_id; })[0];
+    if (!cur) { cur = blankProgress(row.question_id); cur.id = uid(); cur.created_at = now; db.progress.push(cur); }
+    Object.keys(row).forEach(function (k) { cur[k] = row[k]; }); cur.updated_at = now;
+    var full = clone(cur); this._persist();
+    this._send(function () { return remote.upsertProgress(full); });
+    return Promise.resolve(clone(cur));
+  };
+  OptimisticBackend.prototype.saveSettings = function (st) {
+    this.raw.settings = clone(st); this._persist(); var remote = this.remote;
+    this._send(function () { return remote.saveSettings(st); });
+    return Promise.resolve(clone(st));
+  };
+  OptimisticBackend.prototype.recordPractice = function (p) {
+    p = clone(p); p.history_id = p.history_id || uid(); p.revision_id = p.revision_id || uid();
+    applyPractice(this.raw, p); this._persist(); var remote = this.remote;
+    this._send(function () { return remote.recordPractice(p); });
+    return Promise.resolve();
+  };
+
+  root.Store = { OptimisticBackend: OptimisticBackend, LocalBackend: LocalBackend, SupabaseBackend: SupabaseBackend, applyPractice: applyPractice, blankProgress: blankProgress, uid: uid };
 })(this);

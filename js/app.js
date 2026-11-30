@@ -53,17 +53,75 @@
       m.onclick = function (e) { if (e.target === m) close(null); };
     });
   }
-  function askDate(title, def) {
+  /* Date picker with quick choices and an optional reminder. Resolves to 'YYYY-MM-DD' or null. */
+  function askDate(title, def, reminderLabel) {
     return new Promise(function (resolve) {
-      var m = $('modal'), box = $('modal-box'); box.innerHTML = '';
-      var inp = el('input', 'search'); inp.type = 'date'; inp.value = def; inp.min = D.today();
-      var row = el('div', 'acts');
-      add(row, btn('Save', 'btn', function () { close(inp.value || null); }), btn('Cancel', 'btn ghost', function () { close(null); }));
-      add(box, el('h3', '', title), inp, row); m.classList.add('on'); inp.focus();
-      function close(v) { m.classList.remove('on'); resolve(v); }
+      var m = $('modal'), box = $('modal-box'), today = D.today(); box.innerHTML = ''; box.className = 'modal-box datebox';
+      var chosen = def && def >= today ? def : D.addDays(today, 1);
+      var nextMon = D.addDays(today, ((8 - D.dow(today)) % 7) || 7);
+      var quick = [['Today', today], ['Tomorrow', D.addDays(today, 1)], ['In 2 days', D.addDays(today, 2)], ['In 3 days', D.addDays(today, 3)], ['Next Monday', nextMon], ['In 1 week', D.addDays(today, 7)]];
+      var grid = el('div', 'qdates'), qb = [];
+      var preview = el('div', 'dpreview');
+      var inp = el('input', 'dinput'); inp.type = 'date'; inp.min = today; inp.value = chosen; inp.setAttribute('aria-label', 'Pick any date');
+      function pick(d) { chosen = d; inp.value = d; qb.forEach(function (b) { b.classList.toggle('on', b._d === d); }); preview.textContent = fmtLong(d) + (d === today ? ' (today)' : ' · in ' + D.diffDays(today, d) + (D.diffDays(today, d) === 1 ? ' day' : ' days')); }
+      quick.forEach(function (q) { var b = btn('', 'qdate', function () { pick(q[1]); }); b._d = q[1]; add(b, el('b', '', q[0]), el('span', '', D.parse(q[1]).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))); qb.push(b); grid.appendChild(b); });
+      inp.onchange = function () { if (inp.value && inp.value >= today) pick(inp.value); };
+      var lbl = el('label', 'dlabel'); add(lbl, el('span', '', 'Or pick any date'), inp);
+      var remind = null;
+      if (reminderLabel !== false && Reminders.supported()) {
+        remind = el('input'); remind.type = 'checkbox'; remind.checked = true;
+        var rl = el('label', 'dremind'); add(rl, remind, el('span', '', reminderLabel || 'Notify me on that day'));
+      }
+      var row = el('div', 'acts end');
+      add(row, btn('Cancel', 'btn ghost', function () { close(null); }), btn('Save', 'btn', function () { close(chosen); }));
+      add(box, el('h3', '', title), grid, lbl, preview, rl || null, row);
+      pick(chosen); m.classList.add('on'); (qb.filter(function (b) { return b._d === chosen; })[0] || inp).focus();
+      function close(v) {
+        m.classList.remove('on'); box.className = 'modal-box';
+        if (v && remind && remind.checked) Reminders.enable();
+        resolve(v);
+      }
       m.onclick = function (e) { if (e.target === m) close(null); };
     });
   }
+
+  /* ---------- Reminders (browser notifications while the site is open) ---------- */
+  var Reminders = {
+    supported: function () { return 'Notification' in window; },
+    on: function () { try { return localStorage.getItem('prep-reminders') === 'on' && Notification.permission === 'granted'; } catch (e) { return false; } },
+    enable: function () {
+      if (!Reminders.supported()) { toast('This browser does not support notifications', true); return Promise.resolve(false); }
+      return Promise.resolve(Notification.permission === 'granted' ? 'granted' : Notification.requestPermission()).then(function (p) {
+        var ok = p === 'granted';
+        try { localStorage.setItem('prep-reminders', ok ? 'on' : 'off'); } catch (e) { /* ignore */ }
+        toast(ok ? 'Reminders on. Keep this site open in a tab to receive them.' : 'Notifications are blocked. Allow them in your browser’s site settings.', !ok);
+        if (ok) Reminders.check();
+        return ok;
+      });
+    },
+    disable: function () { try { localStorage.setItem('prep-reminders', 'off'); } catch (e) { /* ignore */ } toast('Reminders off'); },
+    once: function (key) { try { var k = 'prep-notified:' + key; if (localStorage.getItem(k)) return false; localStorage.setItem(k, '1'); return true; } catch (e) { return false; } },
+    send: function (key, title, body, hash) {
+      if (!Reminders.once(key)) return;
+      try { var n = new Notification(title, { body: body, tag: key }); n.onclick = function () { window.focus(); if (hash) location.hash = hash; n.close(); }; } catch (e) { /* ignore */ }
+    },
+    /* Session start times, daily revision summary, and rescheduled-day reminders. Each fires once. */
+    check: function () {
+      if (!S.data || !Reminders.on()) return;
+      var today = D.today(), now = new Date(), hhmm = ('0' + now.getHours()).slice(-2) + ':' + ('0' + now.getMinutes()).slice(-2);
+      DP.sessionsOn(today).forEach(function (s) {
+        var st = DP.sessionStats(s);
+        if (st.total && (st.status === 'upcoming' || st.status === 'in_progress') && hm(s.start_time) <= hhmm && hm(s.end_time) > hhmm)
+          Reminders.send('session:' + s.id, '⏰ ' + s.session_title + ' session now', st.pending + ' question' + (st.pending === 1 ? '' : 's') + ' to practise (' + hm(s.start_time) + '–' + hm(s.end_time) + ').', '#/planner');
+        if (/^Rescheduled: /.test(s.session_title) && st.pending)
+          Reminders.send('resched:' + s.id, '📅 Rescheduled for today', s.session_title.replace('Rescheduled: ', '') + ': ' + st.pending + ' question(s) moved to today.', '#/planner');
+      });
+      var c = RV.categories(today), due = c.dueToday.length, over = c.overdue.length;
+      if (due + over > 0 && hhmm >= hm(S.Settings.get().study_start_time))
+        Reminders.send('revisions:' + today, '🔁 Revisions due today', due + ' due' + (over ? ', ' + over + ' overdue' : '') + '. Open the Revision tracker.', '#/revisions');
+    }
+  };
+  window.Reminders = Reminders;
   function minutesOpen() { return Math.max(1, Math.round((Date.now() - openedAt) / 60000)); }
   function practise(qid, opts) {
     return askConfidence(opts && opts.type === 'revision' ? 'Complete revision' : 'Record practice attempt', PR.get(qid).confidence_level).then(function (c) {
@@ -358,7 +416,7 @@
         }));
       }
       if (date <= today && st.pending > 0 && s.status !== 'completed' || (date < today && st.pending > 0)) a.appendChild(btn('Reschedule', 'btn ghost', function () {
-        askDate('Reschedule pending questions to', D.addDays(today, 1)).then(function (d) { if (!d) return; if (d < today) return toast('Pick today or a future date', true); DP.reschedule(s, d).then(function () { toast('Rescheduled to ' + fmt(d)); route(); }); });
+        askDate('Reschedule this session', D.addDays(today, 1), 'Notify me when the session starts').then(function (d) { if (!d) return; if (d < today) return toast('Pick today or a future date', true); DP.reschedule(s, d).then(function () { toast('Rescheduled to ' + fmt(d)); route(); }); });
       }));
       if (a.children.length) c.appendChild(a);
     }
@@ -499,27 +557,71 @@
 
   // ---------- Question lists ----------
   var LIST_TITLE = { all: 'All questions', practised: 'Practised questions', confident: 'Confident questions', remaining: 'Remaining questions', js: 'JavaScript', ts: 'TypeScript', ng: 'Angular' };
-  var listTerm = '', listStatus = 'any';
+  var listTerm = '', listStatus = 'any', listFor = '';
+  var LIST_SUB = { all: 'Every question across the three topics.', practised: 'Questions you have practised, including confident ones.', confident: 'Questions you can explain independently.', remaining: 'Not started and Learning questions still to cover.' };
+  var LIST_EMPTY = {
+    practised: ['✅', 'Nothing practised yet', 'Start today’s first session. Each question you record shows up here.'],
+    confident: ['⭐', 'No confident questions yet', 'After practising, mark a question Confident when you can explain it on your own.'],
+    remaining: ['🎉', 'All questions covered', 'Every question is practised. Keep up with your revisions.']
+  };
   function renderQList(kind) {
-    var items = AN.list(kind);
-    header('Question tracker', LIST_TITLE[kind] || 'Questions');
-    var sub = kind === 'remaining' ? 'Only Not started and Learning questions.' : kind === 'practised' ? 'Practised and Confident questions.' : kind === 'confident' ? 'Only Confident questions.' : '';
-    if (sub) main.appendChild(el('p', 'muted', sub));
-    var bar2 = el('div', 'filters'), inp = el('input', 'search'); inp.type = 'search'; inp.placeholder = 'Search in this list'; inp.value = listTerm;
-    var sel = el('select', 'search'); ['any', 'NOT_STARTED', 'LEARNING', 'PRACTISED', 'CONFIDENT'].forEach(function (s) { var o = el('option', '', s === 'any' ? 'Any status' : PR.label(s)); o.value = s; if (s === listStatus) o.selected = true; sel.appendChild(o); });
-    add(bar2, inp, sel); main.appendChild(bar2);
-    var box = el('div', 'card'), cnt = el('div', 'muted small'); main.appendChild(cnt); main.appendChild(box);
+    var items = AN.list(kind), last = 'list:' + kind;
+    if (listFor !== last) { listStatus = 'any'; listTerm = ''; listFor = last; }
+    var head = el('div', 'lh');
+    var ht = el('div'); add(ht, el('small', 'kicker', 'Question tracker'), el('h1', '', LIST_TITLE[kind] || 'Questions'));
+    if (LIST_SUB[kind] || TM[kind]) ht.appendChild(el('p', 'muted', LIST_SUB[kind] || items.length + ' questions in ' + TM[kind].name + '.'));
+    head.appendChild(ht);
+    var srch = el('label', 'searchbox'); add(srch, el('span', 'si', '⌕'));
+    var inp = el('input'); inp.type = 'search'; inp.placeholder = 'Search questions'; inp.value = listTerm; inp.setAttribute('aria-label', 'Search in this list');
+    srch.appendChild(inp); head.appendChild(srch); main.appendChild(head);
+
+    // status pills with live counts (replaces the dropdown)
+    var counts = { any: items.length, NOT_STARTED: 0, LEARNING: 0, PRACTISED: 0, CONFIDENT: 0 };
+    items.forEach(function (qq) { counts[PR.status(qq.id)]++; });
+    var pills = el('div', 'pills'), pillBtns = {};
+    ['any', 'NOT_STARTED', 'LEARNING', 'PRACTISED', 'CONFIDENT'].forEach(function (s) {
+      if (s !== 'any' && !counts[s] && kind !== 'all' && !TM[kind]) return;
+      var b = btn('', 'pillf' + (listStatus === s ? ' on' : ''), function () { listStatus = s; Object.keys(pillBtns).forEach(function (k) { pillBtns[k].classList.toggle('on', k === s); }); draw(); });
+      if (s !== 'any') b.appendChild(el('i', 'sdot s-' + s.toLowerCase()));
+      add(b, el('span', '', s === 'any' ? 'All' : PR.label(s)), el('em', '', String(counts[s])));
+      pillBtns[s] = b; pills.appendChild(b);
+    });
+    main.appendChild(pills);
+    var box = el('div', 'qlist'); main.appendChild(box);
+
+    function row(qq) {
+      var p = PR.get(qq.id), r = el('button', 'qrow'); r.type = 'button'; r.style.setProperty('--c', TM[qq.topic].color);
+      var num = el('span', 'qnum', 'Q' + qq.number);
+      var mid = el('span', 'qmid'); add(mid, el('span', 'qt', qq.title));
+      var meta = el('span', 'qmeta'); add(meta, statusChip(p.status), el('span', 'chip diff-' + qq.difficulty.toLowerCase(), qq.difficulty));
+      if (p.attempt_count) meta.appendChild(el('span', 'qm', p.attempt_count + (p.attempt_count === 1 ? ' attempt' : ' attempts')));
+      if (p.next_revision_at && PR.isDone(qq.id)) meta.appendChild(el('span', 'qm' + (p.next_revision_at <= D.today() ? ' due' : ''), (p.next_revision_at < D.today() ? 'Overdue · ' : 'Revise ') + fmt(p.next_revision_at)));
+      mid.appendChild(meta);
+      var conf = el('span', 'qconf'); conf.setAttribute('aria-label', 'Confidence ' + (p.confidence_level || 'not rated'));
+      for (var k = 1; k <= 5; k++) conf.appendChild(el('i', k <= (p.confidence_level || 0) ? 'on' : ''));
+      add(r, num, mid, conf, el('span', 'go', '›'));
+      r.onclick = function () { go('#/q/' + qq.id); };
+      return r;
+    }
     function draw() {
-      box.innerHTML = ''; var t = listTerm.toLowerCase();
-      var f = items.filter(function (qq) { return (!t || (qq.title + ' Q' + qq.number).toLowerCase().indexOf(t) > -1) && (listStatus === 'any' || PR.status(qq.id) === listStatus); });
-      cnt.textContent = f.length + ' of ' + items.length + ' questions';
-      if (!f.length) { box.appendChild(empty(items.length ? 'No questions match these filters.' : kind === 'confident' ? 'No confident questions yet.' : kind === 'practised' ? 'Nothing practised yet.' : 'Nothing here.')); return; }
-      var tbl = el('div', 'qtable');
-      f.forEach(function (qq) { var p = PR.get(qq.id); tbl.appendChild(qRow(qq.id, (p.confidence_level ? 'conf ' + p.confidence_level + ' · ' : '') + p.attempt_count + ' att' + (p.next_revision_at ? ' · rev ' + fmt(p.next_revision_at) : ''))); });
-      box.appendChild(tbl);
+      box.innerHTML = ''; var t = listTerm.toLowerCase().trim(), st = listStatus;
+      var f = items.filter(function (qq) { return (!t || (qq.title + ' q' + qq.number).toLowerCase().indexOf(t) > -1) && (st === 'any' || PR.status(qq.id) === st); });
+      if (!f.length) {
+        var e = LIST_EMPTY[kind], es = el('div', 'estate');
+        if (!items.length && e) {
+          add(es, el('div', 'ei', e[0]), el('h3', '', e[1]), el('p', 'muted', e[2]));
+          if (kind !== 'remaining') es.appendChild(btn('Open Day Planner', 'btn', function () { go('#/planner'); }));
+        } else { add(es, el('div', 'ei', '🔍'), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); })); }
+        box.appendChild(es); return;
+      }
+      P.TOPICS.forEach(function (tp) {
+        var g = f.filter(function (qq) { return qq.topic === tp; }); if (!g.length) return;
+        var sec = el('section', 'qgroup'); sec.style.setProperty('--c', TM[tp].color);
+        var gh = el('div', 'qgh'); add(gh, el('i'), el('b', '', TM[tp].name), el('span', '', g.length + (g.length === 1 ? ' question' : ' questions')));
+        sec.appendChild(gh); g.forEach(function (qq) { sec.appendChild(row(qq)); }); box.appendChild(sec);
+      });
     }
     inp.oninput = function () { listTerm = inp.value; draw(); };
-    sel.onchange = function () { listStatus = sel.value; draw(); };
     draw(); nav.classList.add('hidden');
   }
 
@@ -710,6 +812,12 @@
     var reset = btn('Restore default plan (5 / 3 / 6, Mon–Sat, Sunday review)', 'btn ghost', function () { if (confirm('Restore default settings? Progress is kept.')) S.Settings.save(P.DEFAULT_SETTINGS).then(function () { toast('Defaults restored'); route(); }); });
     main.appendChild(reset);
 
+    var rc = card('Reminders');
+    rc.appendChild(el('p', 'muted', 'Browser notifications when a session starts, a daily summary of due revisions, and reminders for rescheduled days. They arrive while this site is open in a tab (it can be in the background).'));
+    if (!Reminders.supported()) rc.appendChild(el('p', '', 'This browser does not support notifications.'));
+    else if (Reminders.on()) { rc.appendChild(el('p', 'good-line', '✅ Reminders are on.')); rc.appendChild(btn('Turn off reminders', 'btn ghost', function () { Reminders.disable(); route(); })); }
+    else rc.appendChild(btn('🔔 Turn on reminders', 'btn', function () { Reminders.enable().then(route); }));
+    main.appendChild(rc);
     var acc = card('Account & data');
     if (S.backend.mode === 'supabase') {
       acc.appendChild(el('p', '', 'Signed in as ' + S.Auth.displayName() + '. Data is stored in Supabase.'));
@@ -807,6 +915,12 @@
     renderNav(active); renderList(cur); openPanel(false); updateProg();
   }
   S.onAuthChange = function () { boot(); };
+  /* Server data arrived in the background: redraw unless the user is typing or a dialog is open. */
+  S.onLiveUpdate = function () {
+    var ae = document.activeElement;
+    if ($('modal').classList.contains('on') || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName) && ae !== document.body)) { setTimeout(S.onLiveUpdate, 1500); return; }
+    var y = window.scrollY; route(); window.scrollTo(0, y);
+  };
 
   // ---------- events ----------
   function setSeg() { seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-f') === filter); }); }
@@ -825,7 +939,7 @@
   window.addEventListener('hashchange', route);
   // Roll the plan over when the app is left open past midnight.
   var lastDay = D.today();
-  setInterval(function () { if (D.today() !== lastDay && S.data) { lastDay = D.today(); S.DayPlanner.ensureToday().then(route); } }, 60000);
+  setInterval(function () { if (D.today() !== lastDay && S.data) { lastDay = D.today(); S.DayPlanner.ensureToday().then(route); } Reminders.check(); }, 60000);
 
   var booting = false;
   function boot() {
@@ -833,7 +947,7 @@
     main.innerHTML = ''; main.appendChild(el('div', 'loading', 'Loading your study plan…'));
     S.Auth.init().then(function () {
       if (S.Auth.configured() && !S.Auth.user) { booting = false; route(); return; }
-      return S.init().then(function () { booting = false; setSeg(); route(); });
+      return S.init().then(function () { booting = false; setSeg(); route(); Reminders.check(); });
     }).catch(function (e) { booting = false; S.onError(e); main.innerHTML = ''; main.appendChild(empty('Could not load data: ' + (e && e.message || e) + '. Check your connection and refresh.')); });
   }
   window.App = { route: route, boot: boot };
