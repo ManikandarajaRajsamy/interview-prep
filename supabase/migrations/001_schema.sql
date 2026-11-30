@@ -114,6 +114,10 @@ create table if not exists public.study_sessions (
   updated_at timestamptz not null default now()
 );
 create index if not exists sessions_user_date_idx on public.study_sessions(user_id, session_date);
+-- actual timing (scheduled date stays in session_date and is never overwritten)
+alter table public.study_sessions add column if not exists started_at timestamptz;
+alter table public.study_sessions add column if not exists completed_at timestamptz;
+alter table public.study_sessions add column if not exists completed_on date;
 
 -- 9. study_session_questions ------------------------------------------------
 create table if not exists public.study_session_questions (
@@ -244,6 +248,6 @@ begin
   update study_session_questions q set completion_status = 'completed', completed_at = now()
    from study_sessions s
    where q.session_id = s.id and q.user_id = v_uid and q.question_id = p_question_id
-     and q.completion_status = 'pending' and s.session_date <= p_today and s.status not in ('missed','rescheduled','superseded');
+     and q.completion_status = 'pending' and s.status not in ('missed','rescheduled','superseded');
 end $$;
 grant execute on function public.record_practice(text,int,int,text,text,date,jsonb,uuid,uuid) to authenticated;

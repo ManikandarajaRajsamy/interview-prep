@@ -182,8 +182,9 @@
     try { lastQ = localStorage.getItem('prep-last'); } catch (e) { lastQ = null; }
     var acts = [];
     var cur = day.sessions.filter(function (x) { return x.s.id && (x.stats.status === 'in_progress' || x.stats.status === 'upcoming') && x.stats.total; })[0];
-    if (cur) acts.push(btn('▶ ' + (cur.stats.status === 'in_progress' ? 'Continue' : 'Start') + ' ' + cur.s.session_title, 'btn', function () { startSession(cur.s); }));
-    else if (lastQ && Q.get(lastQ)) acts.push(btn('▶ Continue Q' + Q.get(lastQ).number, 'btn', function () { go('#/q/' + lastQ); }));
+    if (cur) acts.push(btn('\u25B6 ' + (cur.stats.status === 'in_progress' ? 'Continue' : 'Start') + ' ' + cur.s.session_title, 'btn', function () { startSession(cur.s); }));
+    else if (c.remaining > 0) acts.push(btn('\u25B6 Next available session', 'btn', nextAvailable));
+    else if (lastQ && Q.get(lastQ)) acts.push(btn('\u25B6 Continue Q' + Q.get(lastQ).number, 'btn', function () { go('#/q/' + lastQ); }));
     acts.push(btn('Day Planner', 'btn ghost', function () { go('#/planner'); }));
     acts.push(btn('☰ Browse', 'btn ghost', function () { openPanel(true); }));
     header('Senior Analyst · Interview Prep', 'Your prep dashboard', acts);
@@ -353,6 +354,13 @@
   function stackBar(parts) { var b = el('div', 'stackbar'); var tot = parts.reduce(function (a, p) { return a + p[1]; }, 0) || 1; parts.forEach(function (p) { if (!p[1]) return; var s = el('span'); s.style.width = (p[1] / tot * 100) + '%'; s.style.background = p[2]; s.title = p[0] + ': ' + p[1]; b.appendChild(s); }); return b; }
 
   // ---------- Day Planner ----------
+  function nextAvailable() {
+    DP.nextAvailable().then(function (s) {
+      if (!s) { toast('All questions are covered. Keep up with revisions.'); return; }
+      if (s.session_date > D.today()) toast('Starting ' + s.session_title + ' scheduled for ' + fmt(s.session_date) + ' (early)');
+      startSession(s);
+    });
+  }
   function startSession(s) { DP.start(s).then(function () { var qs = DP.questionsOf(s.id), i = 0; qs.some(function (x, k) { if (x.completion_status === 'pending') { i = k; return true; } return false; }); go('#/session/' + s.id + '/' + i); }); }
   function renderPlanner(date) {
     date = date || D.today();
@@ -362,12 +370,13 @@
       btn('Today', date === today ? 'btn' : 'btn ghost', function () { go('#/planner'); }),
       btn('Next →', 'btn ghost', function () { go('#/planner/' + D.addDays(date, 1)); }),
       btn('Week', 'btn ghost', function () { go('#/week/' + date); }),
-      btn('Month', 'btn ghost', function () { go('#/month/' + date.slice(0, 7)); })
+      btn('Month', 'btn ghost', function () { go('#/month/' + date.slice(0, 7)); }),
+      btn('\u25B6 Next available', 'btn', nextAvailable)
     ]);
     var overdue = RV.categories(date).overdue.length;
     kpis([
       { icon: '🎯', label: 'Daily target', value: day.target, color: '#6c5ce7' },
-      { icon: '✅', label: 'New completed', value: day.done, color: '#00b894' },
+      { icon: '\u2705', label: 'Completed this day', value: day.done, color: '#00b894' },
       { icon: '⏳', label: 'Remaining today', value: Math.max(0, day.target - day.done), color: '#e17055' },
       { icon: '📈', label: 'Achievement', value: day.pct == null ? '—' : pct(day.pct), color: '#0984e3' }
     ]);
@@ -381,6 +390,17 @@
     if (!day.sessions.length) {
       main.appendChild(empty(date < today ? 'Nothing was planned for this day.' : day.type === 'off' ? 'Rest day. No sessions planned.' : day.type === 'review' ? 'Weekly review sessions are generated on the day.' : 'All questions are covered. Only revisions remain.'));
     }
+    // today's sessions all done: offer to keep going
+    var openToday = day.sessions.some(function (x) { return x.s.id && x.s.session_type !== 'revision' && x.stats.pending > 0 && (x.stats.status === 'upcoming' || x.stats.status === 'in_progress'); });
+    if (date === today && day.sessions.length && !openToday && AN.counts().remaining > 0) {
+      var ah = el('div', 'ahead'); add(ah, el('div', '', '\uD83C\uDF89 Today\u2019s sessions are done. Have more time?'), btn('Continue with next available sessions \u2192', 'btn', nextAvailable)); main.appendChild(ah);
+    }
+    // a future day that is still a projection can be started now
+    if (date > today && day.sessions.some(function (x) { return x.projected; }) && day.target > 0) {
+      var sa = el('div', 'ahead'); add(sa, el('div', '', 'These sessions are planned for ' + fmtLong(date) + '. You can study them now; the scheduled date is kept.'),
+        btn('Start ' + D.parse(date).toLocaleDateString(undefined, { weekday: 'long' }) + '\u2019s sessions now', 'btn', function () { DP.materialize(date).then(function () { route(); toast('Sessions created. Start any of them below.'); }); }));
+      main.appendChild(sa);
+    }
     var grid = el('div', 'sessions');
     day.sessions.forEach(function (x) { grid.appendChild(sessionCard(x, date)); });
     main.appendChild(grid);
@@ -390,6 +410,13 @@
     }
     nav.classList.add('hidden');
   }
+  /* Minutes recorded on this session's questions since it started. */
+  function sessionMinutes(s) {
+    var ids = {}; DP.questionsOf(s.id).forEach(function (q) { ids[q.question_id] = true; });
+    var from = s.started_at || '';
+    return H.all().filter(function (h) { return ids[h.question_id] && (!from || h.created_at >= from) && (!s.completed_at || h.created_at <= s.completed_at); })
+      .reduce(function (a, h) { return a + (+h.duration_minutes || 0); }, 0);
+  }
   function sessionCard(x, date) {
     var s = x.s, st = x.stats, color = s.topic_id ? TM[s.topic_id].color : '#6c5ce7';
     var c = el('section', 'scard'); c.style.setProperty('--c', color);
@@ -398,6 +425,15 @@
     add(c, top, el('h4', '', s.session_title), el('small', '', (s.topic_id ? TM[s.topic_id].name : s.session_type === 'review' ? 'Weekly review' : 'Revision') + ' · ' + (s.session_type === 'new' ? 'New questions' : s.session_type === 'review' ? 'Pending questions' : 'Due revisions')));
     var nums = el('div', 'statline'); add(nums, stat('Target', st.total), stat('Done', st.done), stat('Pending', st.pending), stat('Complete', Math.round(st.pct) + '%')); c.appendChild(nums);
     c.appendChild(bar(st.pct, color));
+    if (!x.projected) {
+      var tm = DP.timing(s), info = el('div', 'sc-dates');
+      add(info, el('span', '', 'Scheduled ' + fmt(s.session_date)));
+      if (s.completed_on) info.appendChild(el('span', '', 'Completed ' + fmt(s.completed_on)));
+      else if (s.started_at) info.appendChild(el('span', '', 'Started ' + fmt(s.started_at) + ' ' + new Date(s.started_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })));
+      if (tm) info.appendChild(el('span', 'chip t-' + tm, tm === 'early' ? 'Completed early' : tm === 'late' ? 'Completed late' : 'On time'));
+      var spent = sessionMinutes(s); if (spent) info.appendChild(el('span', '', spent + ' min spent'));
+      c.appendChild(info);
+    }
     var ids = x.projected ? x.ids : DP.questionsOf(s.id).map(function (r) { return r.question_id; });
     var det = el('details', 'sc-q'); det.appendChild(el('summary', '', 'View questions (' + ids.length + ')'));
     var ql = el('div', 'upn');
@@ -407,11 +443,11 @@
     det.appendChild(ql); c.appendChild(det);
     if (!x.projected && s.status !== 'rescheduled') {
       var a = el('div', 'sc-acts'), today = D.today();
-      if (date === today && st.total) {
+      if (date >= today && st.total) {
         if (st.status === 'upcoming') a.appendChild(btn('Start session', 'btn', function () { startSession(s); }));
         else if (st.status === 'in_progress') a.appendChild(btn('Continue session', 'btn', function () { startSession(s); }));
         if (st.status !== 'completed') a.appendChild(btn('Mark session complete', 'btn ghost', function () {
-          if (st.pending && !confirm(st.pending + ' question(s) are still pending. They stay pending and carry forward. Mark the session complete?')) return;
+          if (st.pending && !confirm(st.pending + ' question(s) are not done. Your completed questions are kept and the unfinished ones move to the next session. Mark the session complete?')) return;
           DP.complete(s).then(function () { toast('Session marked complete'); route(); });
         }));
       }
@@ -671,7 +707,7 @@
       { icon: '📅', label: 'Due today', value: c.dueToday.length, color: '#0984e3', onclick: function () { revTab = 'dueToday'; route(); } },
       { icon: '⚠', label: 'Overdue', value: c.overdue.length, color: '#d63031', onclick: function () { revTab = 'overdue'; route(); } },
       { icon: '🔜', label: 'Upcoming', value: c.upcoming.length, color: '#6c5ce7', onclick: function () { revTab = 'upcoming'; route(); } },
-      { icon: '✅', label: 'Completed · ' + (comp.pct == null ? '—' : Math.round(comp.pct) + '% compliance'), value: c.completed.length, color: '#00b894', onclick: function () { revTab = 'completed'; route(); } }
+      { icon: '✅', label: comp.pct == null ? 'Completed' : 'Completed · ' + Math.round(comp.pct) + '% on time', value: c.completed.length, color: '#00b894', onclick: function () { revTab = 'completed'; route(); } }
     ]);
     var names = { dueToday: 'Due today', overdue: 'Overdue', upcoming: 'Upcoming', completed: 'Completed' };
     var tabs = el('div', 'tktabs big'); Object.keys(names).forEach(function (k) { tabs.appendChild(btn(names[k] + ' (' + c[k].length + ')', 'tkt' + (revTab === k ? ' on' : ''), function () { revTab = k; route(); })); });
@@ -789,6 +825,13 @@
       { icon: '⚠', label: 'Missed sessions', value: wk.missed, color: '#d63031' }
     ]);
 
+    var sr = AN.sessionReport();
+    kpis([
+      { icon: '\uD83D\uDCC5', label: 'Sessions scheduled \u00b7 pending', value: sr.scheduled + ' \u00b7 ' + sr.pending, color: '#6c5ce7' },
+      { icon: '\u2705', label: 'Completed (early \u00b7 on time \u00b7 late)', value: sr.completed + ' (' + sr.early + ' \u00b7 ' + sr.on_time + ' \u00b7 ' + sr.late + ')', color: '#00b894' },
+      { icon: '\u26A0', label: 'Missed \u00b7 rescheduled', value: sr.missed + ' \u00b7 ' + sr.rescheduled, color: '#d63031' },
+      { icon: '\uD83D\uDCC8', label: 'Questions completed today (actual)', value: DP.day(D.today()).done, color: '#0984e3' }
+    ]);
     main.appendChild(el('h3', 'sec', 'E. Revisions'));
     kpis([
       { icon: '📅', label: 'Due today', value: rc.dueToday.length, color: '#0984e3', onclick: function () { go('#/revisions'); } },
@@ -966,6 +1009,8 @@
   q.addEventListener('input', function () { term = q.value.toLowerCase().trim(); renderList(); });
   $('menu').onclick = function () { openPanel(true); };
   scrim.onclick = function () { openPanel(false); };
+  $('drawer-close').onclick = function () { openPanel(false); };
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel.classList.contains('open')) openPanel(false); });
   $('sidenav').addEventListener('click', function () { openPanel(false); });
   document.addEventListener('keydown', function (e) {
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || $('modal').classList.contains('on')) return;

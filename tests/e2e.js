@@ -136,6 +136,51 @@ function text(w) { return w.document.getElementById('main').textContent; }
   assert.strictEqual(p.alloc.js.length, 10, 'future plan follows new settings');
   for (const h of ['#/', '#/planner', '#/week', '#/month', '#/analytics', '#/settings']) { await go(w, h); assert.ok(!/failed to load/.test(text(w)), h); }
 
+  // ---------- Study ahead: finish Monday, then do Tuesday's sessions on Monday ----------
+  storage = {};
+  w = boot('2026-11-30'); await settle(w);
+  const DPs = () => S().DayPlanner;
+  const monNew = DPs().sessionsOn('2026-11-30').filter(s => s.session_type === 'new');
+  for (const s of monNew) for (const r of DPs().questionsOf(s.id)) await S().Progress.record(r.question_id, 3, { duration: 2 });
+  assert.ok(DPs().sessionsOn('2026-11-30').filter(s => s.session_type === 'new').every(s => s.status === 'completed' && DPs().timing(s) === 'on_time'), 'Monday sessions auto-completed on time');
+  const next = await DPs().nextAvailable();
+  assert.strictEqual(next.session_date, '2026-12-01', 'next available is Tuesday');
+  assert.strictEqual(next.session_title, 'JavaScript');
+  const tueJsIds = DPs().questionsOf(next.id).map(r => r.question_id);
+  eq(tueJsIds, ['js-6', 'js-7', 'js-8', 'js-9', 'js-10'], 'Tuesday gets the next questions, no repeats');
+  await DPs().start(next);
+  for (const id of tueJsIds) await S().Progress.record(id, 4, { duration: 2 });
+  const tueJsS = DPs().session(next.id);
+  assert.strictEqual(tueJsS.status, "completed"); assert.strictEqual(tueJsS.session_date, '2026-12-01', 'scheduled date kept');
+  assert.strictEqual(tueJsS.completed_on, '2026-11-30', 'actual completion date recorded');
+  assert.strictEqual(DPs().timing(tueJsS), "early"); assert.ok(tueJsS.started_at && tueJsS.completed_at);
+  assert.strictEqual(DPs().day('2026-11-30').done, 19, 'Monday counts the 5 early questions (actual date)');
+  // partial: Tuesday TypeScript, 1 of 3 done, then complete -> 2 released, completed one kept
+  const tueTs = DPs().sessionsOn('2026-12-01').find(s => s.session_title === 'TypeScript');
+  const tsIds = DPs().questionsOf(tueTs.id).map(r => r.question_id);
+  await S().Progress.record(tsIds[0], 3, { duration: 2 });
+  await DPs().complete(DPs().session(tueTs.id));
+  const tsRows = DPs().questionsOf(tueTs.id);
+  eq(tsRows.map(r => r.completion_status), ['completed', 'carried_forward', 'carried_forward'], 'partial completion keeps done, releases rest');
+  assert.strictEqual(S().Progress.status(tsIds[1]), 'NOT_STARTED', 'unfinished questions not auto-ticked');
+  const n2 = await DPs().nextAvailable();
+  assert.strictEqual(n2.session_title, 'Angular'); assert.strictEqual(n2.session_date, '2026-12-01');
+  const rep = S().Analytics.sessionReport();
+  console.log('Session report:', JSON.stringify(rep));
+  assert.strictEqual(rep.early, 2); assert.strictEqual(rep.on_time, 3);
+  await go(w, '#/planner/2026-12-01'); assert.ok(text(w).includes('Completed early'));
+  await go(w, '#/planner/2026-12-03'); assert.ok(text(w).includes('sessions now'), 'future day offers Start now');
+  // Tuesday arrives: plan is not rebuilt, early work is kept, released TS questions come back first
+  w = boot('2026-12-01'); await settle(w);
+  assert.strictEqual(DPs().session(next.id).status, 'completed');
+  assert.strictEqual(DPs().sessionsOn('2026-12-01').filter(s => s.session_type === 'new').length, 3, 'Tuesday not rebuilt');
+  assert.strictEqual(DPs().day('2026-12-01').done, 0, 'Tuesday actual count starts at 0');
+  const wedTs = await (async () => { await DPs().materialize('2026-12-02'); return DPs().sessionsOn('2026-12-02').find(s => s.session_title === 'TypeScript'); })();
+  eq(DPs().questionsOf(wedTs.id).map(r => r.question_id).slice(0, 2), tsIds.slice(1), 'released questions are first in the next TypeScript session');
+  const allLive = S().data.sessionQs.filter(r => r.completion_status !== 'carried_forward').map(r => r.question_id + '@' + r.session_date);
+  assert.strictEqual(new Set(S().data.sessionQs.filter(r => r.completion_status !== 'carried_forward').map(r => r.question_id)).size, allLive.length, 'no question allocated twice');
+  console.log('Study-ahead scenario: early session, actual dates, partial completion and no duplicates verified');
+
   if (errors.length) { console.log('Console errors:\n' + errors.join('\n')); process.exit(1); }
   console.log('\nE2E: all scenario checks passed');
   process.exit(0);

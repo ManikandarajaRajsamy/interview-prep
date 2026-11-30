@@ -38,7 +38,7 @@
     pr.status = p.status; pr.confidence_level = p.confidence; pr.attempt_count = attempt;
     pr.first_practised_at = pr.first_practised_at || now; pr.last_practised_at = now; pr.next_revision_at = next; pr.updated_at = now;
     var live = {};
-    db.study_sessions.forEach(function (s) { if (s.session_date <= p.today && s.status !== 'missed' && s.status !== 'rescheduled') live[s.id] = true; });
+    db.study_sessions.forEach(function (s) { if (s.status !== 'missed' && s.status !== 'rescheduled' && s.status !== 'superseded') live[s.id] = true; });
     db.study_session_questions.forEach(function (q) {
       if (q.question_id === p.question_id && q.completion_status === 'pending' && live[q.session_id]) { q.completion_status = 'completed'; q.completed_at = now; }
     });
