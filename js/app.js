@@ -5,7 +5,7 @@
   var Q = S.Questions, PR = S.Progress, RV = S.Revisions, DP = S.DayPlanner, AN = S.Analytics, H = S.History;
   function $(id) { return document.getElementById(id); }
   var main = $('main'), panel = $('panel'), scrim = $('scrim'), list = $('list'), nav = $('nav'), q = $('q'), seg = $('seg');
-  var filter = 'all', term = '', trackTab = 'js', openedAt = Date.now(), actRange = 7;
+  var filter = 'all', diffF = 'all', term = '', trackTab = 'js', openedAt = Date.now(), actRange = 7;
 
   // ---------- small DOM helpers ----------
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -157,7 +157,7 @@
     var s = PR.status(qq.id);
     var okF = filter === 'all' || (filter === 'todo' ? (s === 'NOT_STARTED' || s === 'LEARNING') : qq.topic === filter);
     var okT = !term || (qq.title + ' ' + qq.short + ' ' + qq.say).toLowerCase().indexOf(term) > -1;
-    return okF && okT;
+    return okF && okT && (diffF === 'all' || qq.difficulty === diffF);
   }
   function renderList(cur) {
     list.innerHTML = ''; var any = false;
@@ -1005,6 +1005,10 @@
   // ---------- events ----------
   function setSeg() { seg.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-f') === filter); }); }
   seg.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; filter = b.getAttribute('data-f'); setSeg(); renderList(); });
+  $('dseg').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return; diffF = b.getAttribute('data-d');
+    $('dseg').querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); }); renderList();
+  });
   list.addEventListener('click', function (e) { var b = e.target.closest('.item'); if (!b) return; go('#/q/' + b.getAttribute('data-id')); });
   q.addEventListener('input', function () { term = q.value.toLowerCase().trim(); renderList(); });
   $('menu').onclick = function () { openPanel(true); };

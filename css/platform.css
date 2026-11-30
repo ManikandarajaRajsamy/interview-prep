@@ -355,3 +355,8 @@ body.syncing::after{opacity:.92;transform:none}
   .nav-i{padding:11px 10px}
   .item{margin-right:6px}
 }
+/* sidebar difficulty filter */
+.panel .dseg{padding-top:0}
+.dseg button[data-d="Easy"].on{background:#0b7a55;border-color:#0b7a55}
+.dseg button[data-d="Medium"].on{background:#8a5a00;border-color:#8a5a00}
+.dseg button[data-d="Hard"].on{background:#b3261e;border-color:#b3261e}
