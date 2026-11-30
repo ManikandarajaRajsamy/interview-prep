@@ -736,17 +736,53 @@
     main.innerHTML = '';
     var c = el('div', 'login card');
     add(c, el('div', 'logo', '◆'), el('h1', '', 'Interview Prep'), el('p', 'muted', 'Sign in to sync your study plan, progress and revisions.'));
-    c.appendChild(btn('Continue with Google', 'btn ghost wide', function () { S.Auth.google().catch(function (e) { toast(e.message, true); }); }));
+    c.appendChild(btn('Continue with Google', 'btn ghost wide', function () {
+      S.Auth.google().catch(function (e) { toast(/provider is not enabled|Unsupported provider/i.test(e.message) ? 'Google sign-in is not set up yet. Use email and password.' : friendly(e), true); });
+    }));
     c.appendChild(el('div', 'or', 'or'));
-    var em = el('input', 'search'); em.type = 'email'; em.placeholder = 'Email'; em.autocomplete = 'email';
+    var f = el('form', 'login-form'); f.noValidate = true;
+    var em = el('input', 'search'); em.type = 'email'; em.placeholder = 'Email'; em.autocomplete = 'email'; em.required = true;
     var pw = el('input', 'search'); pw.type = 'password'; pw.placeholder = 'Password (min 6 characters)'; pw.autocomplete = 'current-password';
-    add(c, em, pw);
+    var msg = el('p', 'login-msg'); msg.setAttribute('role', 'status');
+    add(f, em, pw);
+    function say(text, bad) { msg.textContent = text; msg.className = 'login-msg ' + (bad ? 'bad' : 'good'); }
+    function friendly(e) {
+      var m = (e && e.message) || String(e);
+      if (/invalid login credentials/i.test(m)) return 'Wrong email or password. New here? Click Create account.';
+      if (/email not confirmed/i.test(m)) return 'Please confirm your email first. Check your inbox (and spam) for the Supabase link.';
+      if (/already registered|already been registered/i.test(m)) return 'This email already has an account. Click Sign in.';
+      if (/rate limit|too many/i.test(m)) return 'Too many emails sent. Wait a few minutes and try again.';
+      return m;
+    }
+    function valid(needPw) {
+      var e = em.value.trim();
+      if (!e) { say('Enter your email address.', true); em.focus(); return false; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { say('That email address does not look right.', true); em.focus(); return false; }
+      if (needPw && pw.value.length < 6) { say('Password must be at least 6 characters.', true); pw.focus(); return false; }
+      return true;
+    }
+    function busy(b, on) { b.disabled = on; }
+    var bIn = btn('Sign in', 'btn', function () {
+      if (!valid(true)) return; busy(bIn, true); say('Signing in…');
+      S.Auth.signInPassword(em.value.trim(), pw.value).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bIn, false); });
+    });
+    bIn.type = 'submit';
+    var bUp = btn('Create account', 'btn ghost', function () {
+      if (!valid(true)) return; busy(bUp, true); say('Creating your account…');
+      S.Auth.signUp(em.value.trim(), pw.value).then(function (d) {
+        if (d && d.session) say('Account created. Signing you in…');
+        else say('Account created. Open the "Confirm your signup" email (check spam), click the link, then sign in.');
+      }).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bUp, false); });
+    });
+    var bLink = btn('Email me a link', 'btn ghost', function () {
+      if (!valid(false)) return; busy(bLink, true);
+      S.Auth.magicLink(em.value.trim()).then(function () { say('Sign-in link sent to ' + em.value.trim() + '. Open it on this device.'); }).catch(function (e) { say(friendly(e), true); }).then(function () { busy(bLink, false); });
+    });
+    f.onsubmit = function (e) { e.preventDefault(); bIn.click(); };
     var row = el('div', 'acts');
-    add(row,
-      btn('Sign in', 'btn', function () { S.Auth.signInPassword(em.value, pw.value).catch(function (e) { toast(e.message, true); }); }),
-      btn('Create account', 'btn ghost', function () { S.Auth.signUp(em.value, pw.value).then(function () { toast('Account created. Check your email if confirmation is required.'); }).catch(function (e) { toast(e.message, true); }); }),
-      btn('Email me a link', 'btn ghost', function () { S.Auth.magicLink(em.value).then(function () { toast('Sign-in link sent to ' + em.value); }).catch(function (e) { toast(e.message, true); }); }));
-    c.appendChild(row); main.appendChild(c);
+    add(row, bIn, bUp, bLink);
+    add(f, row, msg);
+    c.appendChild(f); main.appendChild(c);
     nav.classList.add('hidden');
   }
 

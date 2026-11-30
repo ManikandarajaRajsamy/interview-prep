@@ -208,3 +208,7 @@ body.auth .panel,body.auth .top{display:none}
 }
 .tkr{min-width:0}
 .tkq{min-width:0;overflow-wrap:anywhere}
+.login-form{display:grid;gap:12px}
+.login-msg{margin:0;font-size:14px;min-height:20px}
+.login-msg.bad{color:#b3261e}
+.login-msg.good{color:#0b7a55}
