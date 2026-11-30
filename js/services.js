@@ -1,0 +1,434 @@
+/* Application services. UI code talks only to these, never to a backend directly. */
+(function (root) {
+  'use strict';
+  var P = root.Planner, D = P.date, TOPICS = P.TOPICS;
+  var S = { data: null, backend: null, listeners: [] };
+  root.Services = S;
+
+  var TOPIC_META = {
+    js: { id: 'js', name: 'JavaScript', color: '#d9731a', order: 1 },
+    ts: { id: 'ts', name: 'TypeScript', color: '#1b7fa3', order: 2 },
+    ng: { id: 'ng', name: 'Angular', color: '#7a4cc2', order: 3 }
+  };
+  var STATUS = ['NOT_STARTED', 'LEARNING', 'PRACTISED', 'CONFIDENT'];
+  var STATUS_LABEL = { NOT_STARTED: 'Not started', LEARNING: 'Learning', PRACTISED: 'Practised', CONFIDENT: 'Confident' };
+  var CONF_LABEL = { 1: 'Not familiar', 2: 'Need more preparation', 3: 'Understand the concept', 4: 'Can explain independently', 5: 'Fully confident' };
+
+  /* ---------- centralized error handling ---------- */
+  S.onError = function (err) { console.error(err); if (S.notify) S.notify('Something went wrong: ' + (err && err.message || err), true); };
+  function guard(promise) { return promise.catch(function (e) { S.onError(e); throw e; }); }
+  function changed() { S.listeners.forEach(function (f) { f(); }); }
+  S.subscribe = function (f) { S.listeners.push(f); };
+
+  /* ---------- AuthenticationService ---------- */
+  var Auth = S.Auth = {
+    client: null, user: null,
+    configured: function () { var c = root.APP_CONFIG || {}; return !!(c.SUPABASE_URL && c.SUPABASE_ANON_KEY && root.supabase); },
+    init: function () {
+      if (!Auth.configured()) return Promise.resolve(null);
+      if (Auth.client) return Auth.client.auth.getSession().then(function (r) { Auth.user = r.data.session ? r.data.session.user : null; return Auth.user; });
+      var c = root.APP_CONFIG;
+      Auth.client = root.supabase.createClient(c.SUPABASE_URL, c.SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } });
+      Auth.client.auth.onAuthStateChange(function (evt, session) {
+        var was = Auth.user && Auth.user.id; Auth.user = session ? session.user : null;
+        if ((Auth.user && Auth.user.id) !== was && S.onAuthChange) S.onAuthChange();
+      });
+      return Auth.client.auth.getSession().then(function (r) { Auth.user = r.data.session ? r.data.session.user : null; return Auth.user; });
+    },
+    redirectUrl: function () { return location.origin + location.pathname; },
+    signInPassword: function (email, pw) { return Auth.client.auth.signInWithPassword({ email: email, password: pw }).then(chk); },
+    signUp: function (email, pw) { return Auth.client.auth.signUp({ email: email, password: pw, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
+    magicLink: function (email) { return Auth.client.auth.signInWithOtp({ email: email, options: { emailRedirectTo: Auth.redirectUrl() } }).then(chk); },
+    google: function () { return Auth.client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: Auth.redirectUrl() } }).then(chk); },
+    signOut: function () { return Auth.client.auth.signOut().then(chk); }
+  };
+  function chk(r) { if (r.error) throw r.error; return r.data; }
+
+  /* ---------- load ---------- */
+  S.init = function () {
+    S.backend = Auth.user ? new root.Store.SupabaseBackend(Auth.client, Auth.user.id) : new root.Store.LocalBackend();
+    return S.reload().then(function () {
+      if (!S.data.settingsRow) return Settings.save(P.DEFAULT_SETTINGS, true);
+    }).then(function () { return Planner.ensureToday(); });
+  };
+  S.reload = function () {
+    return guard(S.backend.loadAll()).then(function (d) {
+      var data = { progress: {}, history: d.practice_history, revisions: d.revision_schedule, goals: d.daily_goals,
+        sessions: d.study_sessions, sessionQs: d.study_session_questions, settingsRow: d.settings };
+      d.progress.forEach(function (r) { data.progress[r.question_id] = r; });
+      data.history.sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
+      data.settings = P.normalizeSettings(d.settings);
+      S.data = data; changed();
+    });
+  };
+
+  /* ---------- TopicsService ---------- */
+  var Topics = S.Topics = {
+    all: function () { return TOPICS.map(function (t) { var m = TOPIC_META[t]; return { id: t, name: m.name, color: m.color, total_questions: Questions.byTopic(t).length }; }); },
+    get: function (t) { return TOPIC_META[t]; }
+  };
+
+  /* ---------- QuestionsService (content stays in js/questions.js, unchanged) ---------- */
+  var QLIST = null, QBY = {};
+  var Questions = S.Questions = {
+    all: function () {
+      if (!QLIST) {
+        QLIST = root.DATA.map(function (d, i) {
+          var notes = root.NOTES && root.NOTES[d[0]];
+          var q = { id: d[0], topic: d[1], number: +d[0].split('-')[1], title: d[2], short: d[3], points: d[4], say: d[5],
+            explain: notes || d[6] || [], trade: d[7], code: d[8], order: i, difficulty: difficultyOf(d) };
+          QBY[q.id] = q; return q;
+        });
+      }
+      return QLIST;
+    },
+    get: function (id) { Questions.all(); return QBY[id]; },
+    byTopic: function (t) { return Questions.all().filter(function (q) { return q.topic === t; }); }
+  };
+  /* Difficulty is not in the source data, so it is derived: coding tasks are Hard,
+     the first 30% of each topic (fundamentals) are Easy, the rest Medium. */
+  function difficultyOf(d) {
+    if (/^(write|implement|build|create|design)\b/i.test(d[2])) return 'Hard';
+    var n = +d[0].split('-')[1], total = root.DATA.filter(function (x) { return x[1] === d[1]; }).length;
+    return n <= Math.ceil(total * 0.3) ? 'Easy' : 'Medium';
+  }
+
+  /* ---------- ProgressService ---------- */
+  var Progress = S.Progress = {
+    get: function (qid) { return S.data.progress[qid] || root.Store.blankProgress(qid); },
+    status: function (qid) { return Progress.get(qid).status; },
+    isDone: function (qid) { var s = Progress.status(qid); return s === 'PRACTISED' || s === 'CONFIDENT'; },
+    label: function (s) { return STATUS_LABEL[s]; }, confLabel: function (c) { return CONF_LABEL[c]; }, STATUS: STATUS,
+    setLearning: function (qid) {
+      return guard(S.backend.upsertProgress({ question_id: qid, status: 'LEARNING' })).then(S.reload);
+    },
+    /* Records an explicit practice attempt (the only thing that increments attempt_count). */
+    record: function (qid, confidence, opts) {
+      opts = opts || {};
+      var pr = Progress.get(qid), wasDone = Progress.isDone(qid);
+      var type = opts.type || (wasDone ? 'revision' : 'new');
+      var status = opts.status || (pr.status === 'CONFIDENT' && confidence >= 4 ? 'CONFIDENT' : 'PRACTISED');
+      return guard(S.backend.recordPractice({ question_id: qid, confidence: +confidence, duration: Math.max(1, Math.min(120, opts.duration || 1)),
+        type: type, status: status, today: D.today(), intervals: S.data.settings.revision_settings.intervals })).then(S.reload);
+    },
+    markConfident: function (qid, opts) {
+      if (!Progress.isDone(qid)) return Progress.record(qid, 5, { status: 'CONFIDENT', duration: opts && opts.duration });
+      var pr = Progress.get(qid);
+      return guard(S.backend.upsertProgress({ question_id: qid, status: 'CONFIDENT', confidence_level: Math.max(4, pr.confidence_level || 0) })).then(S.reload);
+    },
+    changeConfidence: function (qid, c) {
+      var pr = Progress.get(qid), old = pr.confidence_level || 0, today = D.today();
+      var target = D.addDays(today, +S.data.settings.revision_settings.intervals[c] || 1);
+      var pending = Revisions.pendingFor(qid), chain = Promise.resolve();
+      if (pending) {
+        var date = c < old ? (pending.revision_date < target ? pending.revision_date : target) : target;
+        chain = S.backend.update('revision_schedule', pending.id, { revision_date: date }).then(function () { target = date; });
+      } else if (Progress.isDone(qid)) {
+        chain = S.backend.insert('revision_schedule', [{ question_id: qid, revision_date: target, revision_status: 'pending' }]);
+      }
+      return guard(chain.then(function () {
+        var patch = { question_id: qid, confidence_level: +c };
+        if (Progress.isDone(qid)) patch.next_revision_at = target;
+        return S.backend.upsertProgress(patch);
+      })).then(S.reload);
+    }
+  };
+
+  /* ---------- PracticeHistoryService ---------- */
+  var History = S.History = {
+    all: function () { return S.data.history; },
+    forQuestion: function (qid) { return S.data.history.filter(function (h) { return h.question_id === qid; }); },
+    onDate: function (date) { return S.data.history.filter(function (h) { return h.practice_date === date; }); },
+    minutesOn: function (date) { return History.onDate(date).reduce(function (a, h) { return a + (+h.duration_minutes || 0); }, 0); }
+  };
+
+  /* ---------- RevisionService ---------- */
+  var Revisions = S.Revisions = {
+    pendingFor: function (qid) { return S.data.revisions.filter(function (r) { return r.question_id === qid && r.revision_status === 'pending'; })[0] || null; },
+    categories: function (date) {
+      date = date || D.today();
+      var out = { overdue: [], dueToday: [], upcoming: [], completed: [] };
+      S.data.revisions.forEach(function (r) {
+        if (r.revision_status === 'completed') out.completed.push(r);
+        else if (r.revision_status === 'pending') {
+          if (r.revision_date < date) out.overdue.push(r); else if (r.revision_date === date) out.dueToday.push(r); else out.upcoming.push(r);
+        }
+      });
+      var conf = function (q) { return Progress.get(q).confidence_level; };
+      out.overdue = P.prioritizeRevisions(out.overdue, conf, date);
+      out.dueToday = P.prioritizeRevisions(out.dueToday, conf, date);
+      out.upcoming.sort(function (a, b) { return a.revision_date < b.revision_date ? -1 : 1; });
+      out.completed.sort(function (a, b) { return (a.completed_at || '') > (b.completed_at || '') ? -1 : 1; });
+      return out;
+    },
+    due: function (date) { var c = Revisions.categories(date); return c.overdue.concat(c.dueToday); },
+    schedule: function (qid, date) {
+      var pending = Revisions.pendingFor(qid);
+      var op = pending ? S.backend.update('revision_schedule', pending.id, { revision_date: date })
+        : S.backend.insert('revision_schedule', [{ question_id: qid, revision_date: date, revision_status: 'pending' }]);
+      return guard(op.then(function () { return S.backend.upsertProgress({ question_id: qid, next_revision_at: date }); })).then(S.reload);
+    },
+    complete: function (qid, confidence, duration) { return Progress.record(qid, confidence, { type: 'revision', duration: duration }); },
+    compliance: function (today) {
+      today = today || D.today();
+      var due = S.data.revisions.filter(function (r) { return r.revision_date <= today && (r.revision_status === 'pending' || r.revision_status === 'completed'); });
+      var done = due.filter(function (r) { return r.revision_status === 'completed'; }).length;
+      return { due: due.length, completed: done, pct: due.length ? done / due.length * 100 : null };
+    }
+  };
+
+  /* ---------- StudySettingsService ---------- */
+  var Settings = S.Settings = {
+    get: function () { return S.data.settings; },
+    save: function (s, silent) {
+      var n = P.normalizeSettings(s);
+      var row = { study_start_time: n.study_start_time, daily_duration_minutes: +n.daily_duration_minutes,
+        javascript_daily_target: +n.javascript_daily_target, typescript_daily_target: +n.typescript_daily_target,
+        angular_daily_target: +n.angular_daily_target, study_days: n.study_days.map(Number), weekly_review_day: +n.weekly_review_day,
+        revision_settings: n.revision_settings };
+      var p = guard(S.backend.saveSettings(row)).then(S.reload);
+      return silent ? p : p.then(function () { return Planner.regenerateFuture(); });
+    }
+  };
+
+  /* ---------- DayPlannerService ---------- */
+  var Planner = S.DayPlanner = {
+    goal: function (date) { return S.data.goals.filter(function (g) { return g.plan_date === date; })[0] || null; },
+    sessionsOn: function (date) {
+      return S.data.sessions.filter(function (s) { return s.session_date === date && s.status !== 'superseded'; })
+        .sort(function (a, b) { return a.start_time < b.start_time ? -1 : a.start_time > b.start_time ? 1 : 0; });
+    },
+    session: function (id) { return S.data.sessions.filter(function (s) { return s.id === id; })[0]; },
+    questionsOf: function (sid) { return S.data.sessionQs.filter(function (q) { return q.session_id === sid; }).sort(function (a, b) { return Questions.get(a.question_id).order - Questions.get(b.question_id).order; }); },
+    allocatedOn: function (date) {
+      var ids = {}, live = {};
+      Planner.sessionsOn(date).forEach(function (s) { live[s.id] = true; });
+      S.data.sessionQs.forEach(function (q) { if (live[q.session_id] && q.completion_status !== 'carried_forward') ids[q.question_id] = true; });
+      return ids;
+    },
+    /* Close past sessions: pending questions are carried forward, unfinished sessions become missed. */
+    closePast: function (today) {
+      var ops = [];
+      S.data.sessions.forEach(function (s) {
+        if (s.session_date >= today) return;
+        var qs = Planner.questionsOf(s.id), pending = qs.filter(function (q) { return q.completion_status === 'pending'; });
+        pending.forEach(function (q) { ops.push(function () { return S.backend.update('study_session_questions', q.id, { completion_status: 'carried_forward' }); }); });
+        if (s.status === 'upcoming' || s.status === 'in_progress') {
+          var st = pending.length === 0 ? 'completed' : 'missed';
+          ops.push(function () { return S.backend.update('study_sessions', s.id, { status: st }); });
+        }
+      });
+      return ops.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { return ops.length; });
+    },
+    /* Materialize today's plan once (sessions + allocated questions are persisted). */
+    ensureToday: function () {
+      var today = D.today(), st = S.data.settings;
+      return guard(Planner.closePast(today).then(function (n) {
+        var goal = Planner.goal(today), type = P.dayType(st, today);
+        // A goal can already exist when a session was rescheduled into today; the regular plan is still built once.
+        var built = goal && Planner.sessionsOn(today).some(function (s) { return !Planner.isRescheduledIn(s); });
+        if (built || type === 'off') return n ? S.reload() : null;
+        return Planner.buildDay(today, type, goal).then(S.reload);
+      }));
+    },
+    isRescheduledIn: function (s) { return /^Rescheduled: /.test(s.session_title); },
+    buildDay: function (date, type, existingGoal) {
+      var st = S.data.settings, slots = P.sessionSlots(st), plan = [], target = 0;
+      var taken = Planner.allocatedOn(date);
+      var avail = function (id) { return !Progress.isDone(id) && !taken[id]; };
+      if (type === 'study') {
+        // Rescheduled-in questions use up their topic's slots so the day is not overloaded.
+        var tgt = P.targets(st);
+        Planner.sessionsOn(date).forEach(function (s) {
+          if (s.session_type === 'new' && s.topic_id && s.status !== 'rescheduled') tgt[s.topic_id] = Math.max(0, tgt[s.topic_id] - Planner.questionsOf(s.id).length);
+        });
+        var alloc = P.allocate(Questions.all(), tgt, avail);
+        slots.forEach(function (sl) {
+          if (sl.type === 'new' && !alloc[sl.topic].length && tgt[sl.topic] === 0 && P.targets(st)[sl.topic] > 0) return; // topic fully covered by a rescheduled session
+          if (sl.type === 'new') {
+            plan.push({ slot: sl, title: TOPIC_META[sl.topic].name, topic: sl.topic, type: 'new', ids: alloc[sl.topic] });
+            target += alloc[sl.topic].length;
+          } else {
+            var due = Revisions.due(date).slice(0, +st.revision_settings.max_revisions_per_day || 10);
+            plan.push({ slot: sl, title: 'Revision', topic: null, type: 'revision', ids: due.map(function (r) { return r.question_id; }) });
+          }
+        });
+      } else { // weekly review day — no new questions
+        var start = st.study_start_time, revMin = Math.max(30, +st.revision_settings.revision_minutes || 30);
+        var weekAgo = D.addDays(date, -7), pendingIds = [], seen = {};
+        S.data.sessions.forEach(function (s) {
+          if (s.session_date < weekAgo || s.session_date >= date || s.session_type !== 'new') return;
+          Planner.questionsOf(s.id).forEach(function (q) { if (!Progress.isDone(q.question_id) && !seen[q.question_id] && !taken[q.question_id]) { seen[q.question_id] = true; pendingIds.push(q.question_id); } });
+        });
+        var rev = Revisions.due(date).map(function (r) { return r.question_id; });
+        Analytics.weak().lowConfidence.forEach(function (p) { if (rev.indexOf(p.question_id) < 0) rev.push(p.question_id); });
+        rev = rev.filter(function (id) { return !taken[id] && !seen[id]; }).slice(0, +st.revision_settings.review_day_max_revisions || 25);
+        var half = Math.floor(st.daily_duration_minutes / 2);
+        plan.push({ slot: { start: start, end: D.addMinutes(start, half) }, title: 'Weekly review: pending questions', topic: null, type: 'review', ids: pendingIds });
+        plan.push({ slot: { start: D.addMinutes(start, half), end: D.addMinutes(start, half + revMin) }, title: 'Weekly review: revision & weak questions', topic: null, type: 'revision', ids: rev });
+      }
+      var carried = Planner.sessionsOn(date).filter(function (s) { return s.session_type === 'new' && s.status !== 'rescheduled'; })
+        .reduce(function (a, s) { return a + Planner.questionsOf(s.id).length; }, 0);
+      target += carried;
+      var goalP = existingGoal
+        ? S.backend.update('daily_goals', existingGoal.id, { target_questions: target, target_duration_minutes: +st.daily_duration_minutes }).then(function (g) { return [g]; })
+        : S.backend.insert('daily_goals', [{ plan_date: date, target_questions: target, target_duration_minutes: +st.daily_duration_minutes }]);
+      return goalP.then(function (g) {
+        var goal = g[0];
+        var rows = plan.map(function (p) { return { daily_goal_id: goal.id, session_title: p.title, session_date: date, start_time: p.slot.start, end_time: p.slot.end, topic_id: p.topic, session_type: p.type, status: 'upcoming', rescheduled_to: null }; });
+        return S.backend.insert('study_sessions', rows).then(function (sess) {
+          var qrows = [];
+          sess.forEach(function (s, i) { plan[i].ids.forEach(function (qid) { qrows.push({ session_id: s.id, question_id: qid, session_date: date, completion_status: 'pending', completed_at: null }); }); });
+          return qrows.length ? S.backend.insert('study_session_questions', qrows) : null;
+        });
+      });
+    },
+    /* Settings changed: today's untouched sessions are rebuilt; past days are never modified.
+       Future days are projections, so they always follow the latest settings automatically. */
+    regenerateFuture: function () {
+      var today = D.today(), g = Planner.goal(today);
+      if (!g) return Planner.ensureToday();
+      var sess = Planner.sessionsOn(today);
+      var touched = sess.some(function (s) { return s.status !== 'upcoming' || Planner.questionsOf(s.id).some(function (q) { return q.completion_status !== 'pending'; }); });
+      if (touched) return Promise.resolve(false);
+      var ops = sess.map(function (s) { return function () {
+        return Promise.all(Planner.questionsOf(s.id).map(function (q) { return S.backend.update('study_session_questions', q.id, { completion_status: 'carried_forward' }); }))
+          .then(function () { return S.backend.update('study_sessions', s.id, { status: 'superseded' }); });
+      }; });
+      return guard(ops.reduce(function (p, f) { return p.then(f); }, Promise.resolve())
+        .then(S.reload).then(function () { var t = P.dayType(S.data.settings, today); return t === 'off' ? S.backend.update('daily_goals', g.id, { target_questions: 0 }) : Planner.buildDay(today, t, g); }).then(S.reload)).then(function () { return true; });
+    },
+    sessionStats: function (s) {
+      var qs = Planner.questionsOf(s.id), done = qs.filter(function (q) { return q.completion_status === 'completed' || (s.session_type !== 'revision' && Progress.isDone(q.question_id) && q.completion_status !== 'carried_forward'); }).length;
+      if (s.session_type === 'revision') {
+        done = qs.filter(function (q) { return q.completion_status === 'completed'; }).length;
+      }
+      var status = s.status;
+      if (status === 'upcoming' || status === 'in_progress') {
+        if (qs.length && done === qs.length) status = 'completed';
+        else if (done > 0 && status === 'upcoming') status = 'in_progress';
+        if (s.session_date < D.today()) status = 'missed';
+      }
+      return { total: qs.length, done: done, pending: qs.length - done, pct: qs.length ? done / qs.length * 100 : 0, status: status };
+    },
+    start: function (s) { return s.status === 'upcoming' ? guard(S.backend.update('study_sessions', s.id, { status: 'in_progress' })).then(S.reload) : Promise.resolve(); },
+    complete: function (s) { return guard(S.backend.update('study_sessions', s.id, { status: 'completed' })).then(S.reload); },
+    /* Move a session's pending questions to another date (kept in history as 'rescheduled'). */
+    reschedule: function (s, date) {
+      var pending = Planner.questionsOf(s.id).filter(function (q) { return q.completion_status === 'pending'; });
+      var taken = Planner.allocatedOn(date);
+      var ids = pending.map(function (q) { return q.question_id; }).filter(function (id) { return !taken[id]; });
+      var goal = Planner.goal(date);
+      var goalP = goal ? Promise.resolve(goal) : S.backend.insert('daily_goals', [{ plan_date: date, target_questions: 0, target_duration_minutes: S.data.settings.daily_duration_minutes }]).then(function (g) { return g[0]; });
+      return guard(Promise.all(pending.map(function (q) { return S.backend.update('study_session_questions', q.id, { completion_status: 'carried_forward' }); }))
+        .then(function () { return S.backend.update('study_sessions', s.id, { status: 'rescheduled', rescheduled_to: date }); })
+        .then(function () { return goalP; })
+        .then(function (g) {
+          return S.backend.insert('study_sessions', [{ daily_goal_id: g.id, session_title: s.session_title.replace(/^(Rescheduled: )?/, 'Rescheduled: '), session_date: date,
+            start_time: s.start_time, end_time: s.end_time, topic_id: s.topic_id, session_type: s.session_type, status: 'upcoming', rescheduled_to: null }]).then(function (ns) {
+            var add = s.session_type === 'new' ? ids.length : 0;
+            var rows = ids.map(function (id) { return { session_id: ns[0].id, question_id: id, session_date: date, completion_status: 'pending', completed_at: null }; });
+            return (rows.length ? S.backend.insert('study_session_questions', rows) : Promise.resolve())
+              .then(function () { return add ? S.backend.update('daily_goals', g.id, { target_questions: (+g.target_questions || 0) + add }) : null; });
+          });
+        })).then(S.reload);
+    },
+    /* Day summary. Today/past use persisted sessions; future days use the projection. */
+    day: function (date) {
+      var today = D.today(), st = S.data.settings, goal = Planner.goal(date), sess = Planner.sessionsOn(date);
+      var out = { date: date, type: P.dayType(st, date), persisted: !!goal || sess.length > 0, sessions: [], target: 0, done: 0, plannedMinutes: 0, actualMinutes: History.minutesOn(date) };
+      if (out.persisted) {
+        out.target = goal ? +goal.target_questions : 0; out.plannedMinutes = goal ? +goal.target_duration_minutes : 0;
+        sess.forEach(function (s) {
+          var stt = Planner.sessionStats(s); out.sessions.push({ s: s, stats: stt });
+          if (s.session_type === 'new' && s.status !== 'rescheduled') out.done += stt.done;
+        });
+        if (out.target === 0) out.target = sess.filter(function (s) { return s.session_type === 'new' && s.status !== 'rescheduled'; }).reduce(function (a, s) { return a + Planner.questionsOf(s.id).length; }, 0);
+      } else if (date > today) {
+        var proj = Planner.projection(date).days.filter(function (d) { return d.date === date; })[0];
+        if (proj && proj.alloc) {
+          var slots = P.sessionSlots(st);
+          slots.forEach(function (sl) {
+            var ids = sl.type === 'new' ? proj.alloc[sl.topic] : [];
+            out.sessions.push({ projected: true, s: { id: null, session_title: sl.type === 'new' ? TOPIC_META[sl.topic].name : 'Revision', topic_id: sl.topic, session_type: sl.type, start_time: sl.start, end_time: sl.end, session_date: date, status: 'upcoming' }, ids: ids,
+              stats: { total: ids.length, done: 0, pending: ids.length, pct: 0, status: 'upcoming' } });
+          });
+          out.target = proj.count; out.plannedMinutes = st.daily_duration_minutes;
+        }
+      }
+      out.pct = out.target ? out.done / out.target * 100 : null;
+      out.revisionsDue = Revisions.due(date).length;
+      return out;
+    },
+    /* Projection from tomorrow; today's persisted allocation is treated as reserved. */
+    projection: function (untilDate) {
+      var today = D.today(), reserved = {};
+      S.data.sessions.forEach(function (s) { if (s.session_date >= today && s.status !== 'rescheduled') Planner.questionsOf(s.id).forEach(function (q) { if (q.completion_status !== 'carried_forward') reserved[q.question_id] = true; }); });
+      return P.project(Questions.all(), S.data.settings, Progress.isDone, D.addDays(today, 1), { reserved: reserved, untilDate: untilDate });
+    },
+    finishDate: function () { return Planner.projection().finishDate; },
+    missedHistory: function () {
+      return S.data.sessions.filter(function (s) { return s.status === 'missed' || s.status === 'rescheduled'; })
+        .sort(function (a, b) { return a.session_date < b.session_date ? 1 : -1; });
+    }
+  };
+
+  /* ---------- DashboardAnalyticsService (all computed from stored records) ---------- */
+  var Analytics = S.Analytics = {
+    counts: function (topic) {
+      var qs = topic ? Questions.byTopic(topic) : Questions.all(), c = { total: qs.length, NOT_STARTED: 0, LEARNING: 0, PRACTISED: 0, CONFIDENT: 0, conf: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+      qs.forEach(function (q) { var p = Progress.get(q.id); c[p.status]++; if (p.confidence_level) c.conf[p.confidence_level]++; });
+      c.practised = c.PRACTISED + c.CONFIDENT; c.confident = c.CONFIDENT; c.remaining = c.NOT_STARTED + c.LEARNING;
+      c.coverage = c.total ? c.practised / c.total * 100 : 0; c.mastery = c.total ? c.confident / c.total * 100 : 0;
+      return c;
+    },
+    list: function (kind) {
+      var all = Questions.all();
+      if (kind === 'practised') return all.filter(function (q) { return Progress.isDone(q.id); });
+      if (kind === 'confident') return all.filter(function (q) { return Progress.status(q.id) === 'CONFIDENT'; });
+      if (kind === 'remaining') return all.filter(function (q) { var s = Progress.status(q.id); return s === 'NOT_STARTED' || s === 'LEARNING'; });
+      if (TOPIC_META[kind]) return Questions.byTopic(kind);
+      return all;
+    },
+    week: function (anyDate) {
+      var start = D.weekStart(anyDate || D.today()), today = D.today(), days = [], planned = 0, completed = 0, hit = 0, sched = 0, attempts = 0, revs = 0, missed = 0;
+      for (var i = 0; i < 7; i++) {
+        var d = D.addDays(start, i), info = Planner.day(d), h = History.onDate(d);
+        days.push({ date: d, info: info, attempts: h.length });
+        attempts += h.length; revs += h.filter(function (x) { return x.practice_type === 'revision'; }).length;
+        if (info.type === 'study' && d <= today) {
+          planned += info.target; completed += info.done; sched++;
+          if (info.target > 0 && info.done >= info.target) hit++;
+        } else if (info.type === 'study') planned += info.target;
+        info.sessions.forEach(function (x) { if (x.stats.status === 'missed' || x.s.status === 'rescheduled') missed++; });
+      }
+      return { start: start, days: days, planned: planned, completed: completed, consistency: sched ? hit / sched * 100 : null, scheduledDays: sched, hitDays: hit, attempts: attempts, revisions: revs, missed: missed };
+    },
+    activity: function (n) {
+      var out = [], today = D.today();
+      for (var i = n - 1; i >= 0; i--) {
+        var d = D.addDays(today, -i), row = { date: d, js: 0, ts: 0, ng: 0, total: 0 };
+        History.onDate(d).forEach(function (h) { var q = Questions.get(h.question_id); if (q) { row[q.topic]++; row.total++; } });
+        out.push(row);
+      }
+      return out;
+    },
+    weak: function () {
+      var today = D.today(), byQ = {};
+      var low = [], frequent = [], overdue = [], repeated = [];
+      Questions.all().forEach(function (q) {
+        var p = Progress.get(q.id);
+        if (p.attempt_count > 0 && p.confidence_level && p.confidence_level <= 2) low.push(p);
+        if (p.attempt_count >= 3 && p.confidence_level && p.confidence_level <= 3) frequent.push(p);
+        if (p.total_revision_count >= 3 && p.confidence_level && p.confidence_level <= 3) repeated.push(p);
+        byQ[q.id] = p;
+      });
+      Revisions.categories(today).overdue.forEach(function (r) { overdue.push(byQ[r.question_id] || Progress.get(r.question_id)); });
+      var all = {}; [low, frequent, overdue, repeated].forEach(function (a) { a.forEach(function (p) { all[p.question_id] = true; }); });
+      return { lowConfidence: low, frequentLow: frequent, overdue: overdue, repeated: repeated, uniqueCount: Object.keys(all).length };
+    },
+    recent: function (n) { return S.data.history.slice(-n).reverse(); }
+  };
+
+  S.TOPIC_META = TOPIC_META;
+})(this);

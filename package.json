@@ -1,0 +1,14 @@
+{
+  "name": "interview-prep",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Interview preparation platform: study planner, progress tracking, revisions and analytics for 275 questions.",
+  "scripts": {
+    "test": "node --test tests/planner.test.js && node tests/e2e.js",
+    "seed": "node scripts/gen-seed.js",
+    "start": "npx --yes http-server@14.1.1 -p 8080 -c-1 ."
+  },
+  "devDependencies": {
+    "jsdom": "24.1.3"
+  }
+}
