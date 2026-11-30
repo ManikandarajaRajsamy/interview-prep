@@ -22,7 +22,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 (async () => {
   const token = process.env.SUPABASE_ACCESS_TOKEN || await ask('Paste your Supabase access token (input hidden): ', true);
-  if (!/^sbp_/.test(token)) throw new Error('That does not look like a personal access token (it should start with sbp_).');
+  if (!token || token.length < 20) throw new Error('No access token entered.');
   const api = async (method, p, body) => {
     const r = await fetch(API + p, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const t = await r.text(); let j; try { j = t ? JSON.parse(t) : null; } catch { j = t; }
