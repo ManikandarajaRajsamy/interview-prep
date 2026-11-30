@@ -288,3 +288,43 @@ body.auth .panel,body.auth .top{display:none}
 body::after{content:"Saving\2026";position:fixed;right:16px;top:16px;z-index:70;background:var(--side);color:#fff;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;opacity:0;transform:translateY(-6px);transition:opacity .2s,transform .2s;pointer-events:none}
 body.syncing::after{opacity:.92;transform:none}
 @media (max-width:767px){body::after{top:auto;bottom:90px}}
+
+/* ---------- question progress bar (collapsible) ---------- */
+.tbar{position:sticky;top:0;z-index:8;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border:1px solid var(--line);border-left:5px solid var(--c);border-radius:14px;padding:12px 16px;margin:0 0 18px;box-shadow:0 4px 18px -10px rgba(22,24,45,.25)}
+.tb-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tb-sum{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.tb-conf{display:inline-flex;align-items:center;gap:3px}
+.tb-conf i{width:6px;height:14px;border-radius:2px;background:var(--soft)}
+.tb-conf i.on{background:var(--acc)}
+.tb-conf em{font-style:normal;font-size:13px;color:var(--ink2);font-weight:600;margin-left:6px}
+.tb-rev{font-size:13px;font-weight:600;color:var(--muted)}
+.tb-rev.due{color:#c0392b}
+.tb-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tb-acts .btn{min-height:40px;padding:8px 14px;font-size:14px}
+.tb-toggle{background:none;border:0;color:var(--acc);font:inherit;font-weight:700;font-size:14px;cursor:pointer;padding:8px 6px}
+.tb-details{display:none;border-top:1px solid var(--soft);margin-top:12px;padding-top:12px}
+.tbar.open .tb-details{display:block}
+.tbar.open{position:relative}
+.tb-details .tgrid{margin-bottom:12px}
+.tb-h{font-size:13px;font-weight:700;color:var(--ink2);margin:14px 0 6px}
+.hlist{display:grid;gap:2px}
+.hrow{display:grid;grid-template-columns:40px 110px 90px 1fr auto;gap:10px;align-items:center;font-size:13px;padding:7px 4px;border-bottom:1px solid var(--soft)}
+.hrow:last-child{border-bottom:0}
+.material>summary{display:none}
+@media (max-width:520px){
+  .tbar{padding:10px 12px}
+  .tb-acts{width:100%}
+  .tb-acts .btn{flex:1}
+  .hrow{grid-template-columns:34px 1fr auto;row-gap:2px}
+  .hrow span:nth-child(4),.hrow span:nth-child(5){grid-column:2/4;font-size:12px}
+}
+/* filter bar: status + difficulty */
+.filterbar{display:grid;gap:10px;margin-bottom:18px}
+.filterbar .pills{margin:0}
+.pills .pl{align-self:center;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-right:4px}
+.pillf.d-easy.on{background:#0b7a55;border-color:#0b7a55}
+.pillf.d-medium.on{background:#8a5a00;border-color:#8a5a00}
+.pillf.d-hard.on{background:#b3261e;border-color:#b3261e}
+.pillf.d-easy:not(.on) span{color:#0b7a55}
+.pillf.d-medium:not(.on) span{color:#8a5a00}
+.pillf.d-hard:not(.on) span{color:#b3261e}

@@ -493,25 +493,51 @@
     var pr = el('div', 'pillrow'); add(pr, pill, diff, statusChip(p.status)); main.appendChild(pr);
     main.appendChild(el('h2', 'qtitle', 'Q' + qq.number + '. ' + qq.title));
 
-    // tracker panel
-    var tc = el('section', 'block tracker'); tc.style.setProperty('--c', color);
-    var grid = el('div', 'tgrid');
-    [['Status', PR.label(p.status)], ['Confidence', p.confidence_level ? p.confidence_level + ' · ' + PR.confLabel(p.confidence_level) : '—'], ['Attempts', p.attempt_count || 0], ['Revisions', p.total_revision_count || 0],
-      ['First practised', fmt(p.first_practised_at)], ['Last practised', fmt(p.last_practised_at)], ['Next revision', fmt(p.next_revision_at)]].forEach(function (x) { var d = el('div'); add(d, el('span', '', x[0]), el('b', '', String(x[1]))); grid.appendChild(d); });
-    tc.appendChild(grid);
-    var acts = el('div', 'tacts'), done = PR.isDone(id), pendingRev = RV.pendingFor(id), revDue = pendingRev && pendingRev.revision_date <= D.today();
+    // progress bar: compact by default (priority: status + the two main actions), details on demand
+    var done = PR.isDone(id), pendingRev = RV.pendingFor(id), revDue = pendingRev && pendingRev.revision_date <= D.today();
     function after(ok) { if (ok !== false) route(); }
+    var open = false; try { open = localStorage.getItem('prep-tracker-open') === '1'; } catch (e) { open = false; }
+    var tc = el('section', 'tbar' + (open ? ' open' : '')); tc.style.setProperty('--c', color);
+    var bar1 = el('div', 'tb-row');
+    var sum = el('div', 'tb-sum');
+    sum.appendChild(statusChip(p.status));
+    var cf = el('span', 'tb-conf'); for (var k = 1; k <= 5; k++) cf.appendChild(el('i', k <= (p.confidence_level || 0) ? 'on' : ''));
+    cf.appendChild(el('em', '', p.confidence_level ? PR.confLabel(p.confidence_level) : 'Not rated')); sum.appendChild(cf);
+    if (p.next_revision_at && done) sum.appendChild(el('span', 'tb-rev' + (revDue ? ' due' : ''), (revDue ? 'Revision due ' : 'Next revision ') + fmt(p.next_revision_at)));
+    bar1.appendChild(sum);
+    var primary = el('div', 'tb-acts');
+    if (revDue) primary.appendChild(btn('↻ Complete revision', 'btn', function () { practise(id, { type: 'revision' }).then(after); }));
+    else primary.appendChild(btn(done ? '✓ Record practice' : '✓ Mark as Practised', 'btn', function () { practise(id).then(after); }));
+    if (p.status !== 'CONFIDENT') primary.appendChild(btn('⭐ Confident', 'btn ghost', function () { PR.markConfident(id, { duration: minutesOpen() }).then(function () { toast('Marked as Confident'); after(); }); }));
+    var tog = btn(open ? 'Hide details ▴' : 'Details ▾', 'tb-toggle', function () {
+      open = !open; tc.classList.toggle('open', open); tog.textContent = open ? 'Hide details ▴' : 'Details ▾'; tog.setAttribute('aria-expanded', open);
+      try { localStorage.setItem('prep-tracker-open', open ? '1' : '0'); } catch (e) { /* ignore */ }
+    });
+    tog.setAttribute('aria-expanded', open); primary.appendChild(tog);
+    bar1.appendChild(primary); tc.appendChild(bar1);
+
+    var det = el('div', 'tb-details');
+    var grid = el('div', 'tgrid');
+    [['Attempts', p.attempt_count || 0], ['Revisions', p.total_revision_count || 0], ['First practised', fmt(p.first_practised_at)], ['Last practised', fmt(p.last_practised_at)]].forEach(function (x) { var d = el('div'); add(d, el('span', '', x[0]), el('b', '', String(x[1]))); grid.appendChild(d); });
+    det.appendChild(grid);
+    var acts = el('div', 'tacts');
     acts.appendChild(btn('Mark as Learning', 'tick' + (p.status === 'LEARNING' ? ' on' : ''), function () { PR.setLearning(id).then(function () { toast('Marked as Learning'); after(); }); }));
-    acts.appendChild(btn(done ? 'Record practice attempt' : 'Mark as Practised', 'tick' + (p.status === 'PRACTISED' ? ' on' : ''), function () { practise(id).then(after); }));
-    acts.appendChild(btn('Mark as Confident', 'tick' + (p.status === 'CONFIDENT' ? ' on' : ''), function () { PR.markConfident(id, { duration: minutesOpen() }).then(function () { toast('Marked as Confident'); after(); }); }));
-    if (revDue) acts.appendChild(btn('Complete revision', 'tick due', function () { practise(id, { type: 'revision' }).then(after); }));
+    if (revDue) acts.appendChild(btn('Record practice', 'tick', function () { practise(id).then(after); }));
     if (p.attempt_count > 0) acts.appendChild(btn('Change confidence', 'tick', function () { askConfidence('Change confidence', p.confidence_level).then(function (c) { if (c) PR.changeConfidence(id, c).then(function () { toast('Confidence updated'); after(); }); }); }));
-    acts.appendChild(btn('Schedule revision', 'tick', function () { askDate('Schedule revision for', p.next_revision_at || D.addDays(D.today(), 1)).then(function (d) { if (d) RV.schedule(id, d).then(function () { toast('Revision on ' + fmt(d)); after(); }); }); }));
-    tc.appendChild(acts);
-    var hist = H.forQuestion(id), hd = el('details', 'hist'); hd.appendChild(el('summary', '', 'View practice history (' + hist.length + ')'));
-    if (!hist.length) hd.appendChild(el('p', 'muted', 'No attempts recorded yet. Opening a question does not count as practice.'));
-    else { var t = el('table'); t.innerHTML = '<tr><th>#</th><th>Date</th><th>Type</th><th>Confidence</th><th>Minutes</th></tr>' + hist.slice().reverse().map(function (h) { return '<tr><td>' + h.attempt_number + '</td><td>' + esc(h.practice_date) + '</td><td>' + esc(h.practice_type) + '</td><td>' + h.confidence_rating + '</td><td>' + h.duration_minutes + '</td></tr>'; }).join(''); hd.appendChild(t); }
-    tc.appendChild(hd);
+    acts.appendChild(btn('Schedule revision', 'tick', function () { askDate('Schedule revision for', p.next_revision_at || D.addDays(D.today(), 1), 'Notify me when it is due').then(function (d) { if (d) RV.schedule(id, d).then(function () { toast('Revision on ' + fmt(d)); after(); }); }); }));
+    det.appendChild(acts);
+    var hist = H.forQuestion(id);
+    det.appendChild(el('div', 'tb-h', 'Practice history (' + hist.length + ')'));
+    if (!hist.length) det.appendChild(el('p', 'muted small', 'No attempts recorded yet. Opening a question does not count as practice.'));
+    else {
+      var hl = el('div', 'hlist');
+      hist.slice().reverse().slice(0, 10).forEach(function (h) {
+        var r = el('div', 'hrow'); add(r, el('b', '', '#' + h.attempt_number), el('span', '', fmt(h.practice_date)), el('span', 'chip ' + (h.practice_type === 'revision' ? 'ss-in_progress' : 'ss-upcoming'), h.practice_type === 'revision' ? 'Revision' : 'New'), el('span', '', 'Confidence ' + h.confidence_rating), el('span', 'muted', h.duration_minutes + ' min'));
+        hl.appendChild(r);
+      });
+      det.appendChild(hl);
+    }
+    tc.appendChild(det);
     main.appendChild(tc);
 
     // original study material (read-only)
@@ -557,7 +583,7 @@
 
   // ---------- Question lists ----------
   var LIST_TITLE = { all: 'All questions', practised: 'Practised questions', confident: 'Confident questions', remaining: 'Remaining questions', js: 'JavaScript', ts: 'TypeScript', ng: 'Angular' };
-  var listTerm = '', listStatus = 'any', listFor = '';
+  var listTerm = '', listStatus = 'any', listDiff = 'any', listFor = '';
   var LIST_SUB = { all: 'Every question across the three topics.', practised: 'Questions you have practised, including confident ones.', confident: 'Questions you can explain independently.', remaining: 'Not started and Learning questions still to cover.' };
   var LIST_EMPTY = {
     practised: ['✅', 'Nothing practised yet', 'Start today’s first session. Each question you record shows up here.'],
@@ -566,7 +592,7 @@
   };
   function renderQList(kind) {
     var items = AN.list(kind), last = 'list:' + kind;
-    if (listFor !== last) { listStatus = 'any'; listTerm = ''; listFor = last; }
+    if (listFor !== last) { listStatus = 'any'; listDiff = 'any'; listTerm = ''; listFor = last; }
     var head = el('div', 'lh');
     var ht = el('div'); add(ht, el('small', 'kicker', 'Question tracker'), el('h1', '', LIST_TITLE[kind] || 'Questions'));
     if (LIST_SUB[kind] || TM[kind]) ht.appendChild(el('p', 'muted', LIST_SUB[kind] || items.length + ' questions in ' + TM[kind].name + '.'));
@@ -586,7 +612,18 @@
       add(b, el('span', '', s === 'any' ? 'All' : PR.label(s)), el('em', '', String(counts[s])));
       pillBtns[s] = b; pills.appendChild(b);
     });
-    main.appendChild(pills);
+    // difficulty filter
+    var dcount = { any: items.length, Easy: 0, Medium: 0, Hard: 0 }, diffBtns = {};
+    items.forEach(function (qq) { dcount[qq.difficulty]++; });
+    var dpills = el('div', 'pills diff');
+    dpills.appendChild(el('span', 'pl', 'Difficulty'));
+    ['any', 'Easy', 'Medium', 'Hard'].forEach(function (d) {
+      var b = btn('', 'pillf' + (listDiff === d ? ' on' : '') + (d !== 'any' ? ' d-' + d.toLowerCase() : ''), function () { listDiff = d; Object.keys(diffBtns).forEach(function (k) { diffBtns[k].classList.toggle('on', k === d); }); draw(); });
+      add(b, el('span', '', d === 'any' ? 'All levels' : d), el('em', '', String(dcount[d])));
+      diffBtns[d] = b; dpills.appendChild(b);
+    });
+    var filt = el('div', 'filterbar'); add(filt, pills, dpills);
+    main.appendChild(filt);
     var box = el('div', 'qlist'); main.appendChild(box);
 
     function row(qq) {
@@ -605,13 +642,13 @@
     }
     function draw() {
       box.innerHTML = ''; var t = listTerm.toLowerCase().trim(), st = listStatus;
-      var f = items.filter(function (qq) { return (!t || (qq.title + ' q' + qq.number).toLowerCase().indexOf(t) > -1) && (st === 'any' || PR.status(qq.id) === st); });
+      var f = items.filter(function (qq) { return (!t || (qq.title + ' q' + qq.number).toLowerCase().indexOf(t) > -1) && (st === 'any' || PR.status(qq.id) === st) && (listDiff === 'any' || qq.difficulty === listDiff); });
       if (!f.length) {
         var e = LIST_EMPTY[kind], es = el('div', 'estate');
         if (!items.length && e) {
           add(es, el('div', 'ei', e[0]), el('h3', '', e[1]), el('p', 'muted', e[2]));
           if (kind !== 'remaining') es.appendChild(btn('Open Day Planner', 'btn', function () { go('#/planner'); }));
-        } else { add(es, el('div', 'ei', '🔍'), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); })); }
+        } else { add(es, el('div', 'ei', '🔍'), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); diffBtns.any.click(); })); }
         box.appendChild(es); return;
       }
       P.TOPICS.forEach(function (tp) {
