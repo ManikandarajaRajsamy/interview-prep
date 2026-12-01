@@ -47,6 +47,11 @@
     });
     return out;
   };
+  /* New questions first covered through the Random Challenge (on a date, or all time). They count toward coverage once. */
+  L.challengeCovered = function (date) {
+    var seen = {}; data().activity.forEach(function (a) { if (a.activity_type === 'challenge' && a.new_coverage && (!date || a.actual_completion_date === date)) seen[a.question_id] = true; });
+    return Object.keys(seen).length;
+  };
   L.activitiesOn = function (date) { return L.activities().filter(function (a) { return a.date === date; }); };
   /* Unique new questions per topic first covered on a date (never inflated by repeats). */
   L.newByTopic = function (date) {
@@ -291,6 +296,7 @@
       challenge: acts.filter(function (a) { return a.type === 'challenge'; }).length,
       sessions: data().sessions.filter(function (s) { return s.completed_on === date && s.status === 'completed'; }).length,
       target: info.target, achievement: info.pct, xp: L.xpOn(date), minutes: H.minutesOn(date), streak: L.qualifies(date) };
+    row.newChallenge = L.challengeCovered(date); row.newPlanned = Math.max(0, row.newUnique - row.newChallenge);
     row.total = row.planned + row.revision + row.challenge;
     return row;
   };

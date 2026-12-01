@@ -227,6 +227,7 @@
     var lg2 = el('div', 'legend');
     function legRow(name, color, val) { var r = el('div', 'lg'); r.style.setProperty('--c', color); var a = el('span'); add(a, el('i'), document.createTextNode(name)); add(r, a, el('span', '', val)); lg2.appendChild(r); }
     P.TOPICS.forEach(function (t) { var s = AN.counts(t); legRow(TM[t].name, TM[t].color, s.practised + ' / ' + s.total); });
+    if (LS.available()) legRow('Covered via random challenge', '#e84393', String(LS.challengeCovered()));
     legRow('Mastery (confident)', '#fdcb6e', pct(Math.round(c.mastery * 100) / 100));
     var fin = DP.finishDate(); legRow('Projected finish', '#b2bec3', c.remaining === 0 ? 'Done' : (fin ? fmt(fin) : '—'));
     ob.appendChild(lg2); ov.appendChild(ob); g.appendChild(ov);
@@ -369,8 +370,8 @@
     head.appendChild(el('div', 'pace-msg', msg)); w.appendChild(head);
     var track = el('div', 'pace-track'), fill = el('span'); fill.style.width = cov + '%'; track.appendChild(fill); w.appendChild(track);
     var meta = el('div', 'pace-meta');
-    add(meta, el('span', '', p.covered + ' / ' + p.total + ' covered (' + Math.round(cov) + '%)'), el('span', '', p.remaining + ' remaining'),
-      el('span', '', 'Today: ' + p.today + ' new'), p.planFinish && !p.done ? el('span', '', 'Plan finish: ' + fmt(p.planFinish)) : null,
+    add(meta, el('span', '', p.covered + ' / ' + p.total + ' covered (' + Math.round(cov) + '%)' + (LS.available() && LS.challengeCovered() ? ', incl. ' + LS.challengeCovered() + ' from challenges' : '')), el('span', '', p.remaining + ' remaining'),
+      el('span', '', 'Today: ' + p.today + ' new' + (LS.available() && LS.challengeCovered(D.today()) ? ' (' + LS.challengeCovered(D.today()) + ' from challenge)' : '')), p.planFinish && !p.done ? el('span', '', 'Plan finish: ' + fmt(p.planFinish)) : null,
       p.neededPerDay && !p.done ? el('span', '', 'Needed: ' + p.neededPerDay + '/day') : null);
     w.appendChild(meta);
     return w;
@@ -1309,10 +1310,10 @@
   function dateTracker(n) {
     var rows = LS.range(n).reverse(), c = card('Daily tracker', 'Last ' + n + ' days · tap a row'); c.classList.add('wide');
     var t = el('table', 'htable click');
-    t.innerHTML = '<tr><th>Date</th><th>Planned (new)</th><th>Revision</th><th>Random challenge</th><th>Total</th><th>New unique</th><th>Sessions</th><th>Target</th><th>XP</th><th>Study min</th><th>Streak</th></tr>';
+    t.innerHTML = '<tr><th>Date</th><th>Planned (new)</th><th>Revision</th><th>Random challenge</th><th>Total</th><th>New covered (plan + challenge)</th><th>Sessions</th><th>Target</th><th>XP</th><th>Study min</th><th>Streak</th></tr>';
     rows.forEach(function (r) {
       var tr = el('tr'); tr.tabIndex = 0;
-      tr.innerHTML = '<td>' + esc(fmt(r.date)) + '</td><td>' + r.planned + '</td><td>' + r.revision + '</td><td>' + r.challenge + '</td><td><b>' + r.total + '</b></td><td>' + r.newUnique + '</td><td>' + r.sessions + '</td><td>' + (r.achievement == null ? '—' : Math.round(r.achievement) + '%') + '</td><td>' + r.xp + '</td><td>' + r.minutes + '</td><td>' + (r.streak ? '' : '') + '</td>';
+      tr.innerHTML = '<td>' + esc(fmt(r.date)) + '</td><td>' + r.planned + '</td><td>' + r.revision + '</td><td>' + r.challenge + '</td><td><b>' + r.total + '</b></td><td>' + r.newUnique + (r.newChallenge ? ' (' + r.newPlanned + ' + ' + r.newChallenge + ')' : '') + '</td><td>' + r.sessions + '</td><td>' + (r.achievement == null ? '—' : Math.round(r.achievement) + '%') + '</td><td>' + r.xp + '</td><td>' + r.minutes + '</td><td>' + (r.streak ? 'Yes' : '') + '</td>';
       tr.onclick = function () { go('#/day/' + r.date); }; tr.onkeydown = function (e) { if (e.key === 'Enter') go('#/day/' + r.date); };
       t.appendChild(tr);
     });

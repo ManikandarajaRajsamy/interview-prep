@@ -72,6 +72,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ✓ ' + m); };
   ok(c1.status === 'completed' && c1.completed_at, 'challenge marked completed with a timestamp');
   ok(L.totalXp() - xp0 === 5 * 5 + 25, 'challenge XP = 5×5 + 25 bonus');
   ok(S.Analytics.counts().practised === cov0 + 5, 'unpractised challenge questions count once toward coverage');
+  ok(L.challengeCovered(today) === 5 && L.dayRow(today).newUnique === 8 && L.dayRow(today).newChallenge === 5, 'challenge-covered questions are included in the day’s new coverage (3 planned + 5 challenge)');
+  ok(S.Analytics.pace().today === 8, 'pace counts challenge-covered questions');
   ok(S.data.activity.filter(a => a.activity_type === 'challenge').length === 5, 'challenge attempts tracked separately (5)');
   ids.forEach(id => assert.ok(S.Revisions.pendingFor(id), 'challenge question ' + id + ' gets a revision'));
   ok(true, 'every newly practised challenge question received a revision');
