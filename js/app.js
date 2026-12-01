@@ -807,7 +807,21 @@
     main.appendChild(grid);
     if (date === today || date < today) {
       var miss = DP.missedHistory().slice(0, 10);
-      if (miss.length) { var mc = card('Missed & rescheduled sessions', miss.length + ' recent'), ml = el('div', 'upn'); miss.forEach(function (s) { var r = el('div', 'ms'); add(r, el('span', 'ms-t', fmt(s.session_date) + ' · ' + s.session_title), s.rescheduled_to ? el('span', 'ms-c', '→ ' + fmt(s.rescheduled_to)) : null, sessChip(s.status)); ml.appendChild(r); }); mc.appendChild(ml); main.appendChild(mc); }
+      if (miss.length) {
+        var mc = card('Missed & rescheduled sessions', miss.length + ' recent'), ml = el('div', 'upn');
+        mc.appendChild(el('p', 'muted small', 'A session is marked Missed when its day ends with some of its questions not recorded. Those questions are not lost: they move to the next sessions automatically.'));
+        miss.forEach(function (s) {
+          var qs = DP.questionsOf(s.id), onDay = qs.filter(function (x) { return x.completion_status === 'completed'; }).length;
+          var moved = qs.filter(function (x) { return x.completion_status !== 'completed'; }), later = moved.filter(function (x) { return PR.isDone(x.question_id); }).length;
+          var open = moved.length - later, caught = qs.length > 0 && open === 0;
+          var detail = qs.length ? onDay + ' of ' + qs.length + ' done that day' + (moved.length ? ' · ' + (later ? later + ' done later' : '') + (later && open ? ' · ' : '') + (open ? open + ' still to do' : '') : '') : 'no questions';
+          var r = el('div', 'ms'); add(r, el('span', 'ms-t', fmt(s.session_date) + ' · ' + s.session_title), el('span', 'ms-c', detail), s.rescheduled_to ? el('span', 'ms-c', 'moved to ' + fmt(s.rescheduled_to)) : null,
+            caught && s.status === 'missed' ? el('span', 'chip ss-completed', 'Caught up') : sessChip(s.status));
+          r.title = moved.length ? 'Not recorded that day: ' + moved.map(function (x) { var qx = Q.get(x.question_id); return qx.topic.toUpperCase() + ' ' + qx.number + (PR.isDone(x.question_id) ? ' (done later)' : ''); }).join(', ') : '';
+          ml.appendChild(r);
+        });
+        mc.appendChild(ml); main.appendChild(mc);
+      }
     }
     nav.classList.add('hidden');
   }
