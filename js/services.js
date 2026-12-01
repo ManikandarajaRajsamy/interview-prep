@@ -297,6 +297,12 @@
       S.data.sessions.forEach(function (s) {
         if (s.session_date >= today) return;
         var qs = Planner.questionsOf(s.id), pending = qs.filter(function (q) { return q.completion_status === 'pending'; });
+        // a question already practised (from any screen) by that day counts as done, not missed
+        if (s.session_type === 'new') {
+          var doneBy = pending.filter(function (q) { return Planner.practisedBy(q.question_id, s.session_date); });
+          doneBy.forEach(function (q) { ops.push(function () { return S.backend.update('study_session_questions', q.id, { completion_status: 'completed', completed_at: Planner.practisedBy(q.question_id, s.session_date) }); }); });
+          pending = pending.filter(function (q) { return doneBy.indexOf(q) < 0; });
+        }
         pending.forEach(function (q) { ops.push(function () { return S.backend.update('study_session_questions', q.id, { completion_status: 'carried_forward' }); }); });
         if (s.status === 'upcoming' || s.status === 'in_progress') {
           var st = pending.length === 0 ? 'completed' : 'missed';
@@ -304,6 +310,31 @@
         }
       });
       return ops.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(function () { return ops.length; });
+    },
+    /* Timestamp of the first 'new' practice of a question on or before a date (null if none). */
+    practisedBy: function (qid, date) {
+      var h = S.data.history.filter(function (x) { return x.question_id === qid && x.practice_type === 'new' && x.practice_date <= date; })[0];
+      return h ? h.created_at : null;
+    },
+    /* Repair: sessions marked missed although every question was practised by that day become completed. */
+    repairMissed: function () {
+      var ops = [];
+      S.data.sessions.forEach(function (s) {
+        if (s.status !== 'missed' || s.session_type !== 'new') return;
+        var qs = Planner.questionsOf(s.id), fix = [], ok = true;
+        qs.forEach(function (q) {
+          if (q.completion_status === 'completed') return;
+          var at = Planner.practisedBy(q.question_id, s.session_date);
+          var clash = S.data.sessionQs.some(function (o) { return o.id !== q.id && o.question_id === q.question_id && o.session_date === q.session_date && o.completion_status !== 'carried_forward'; });
+          if (at && !clash) fix.push([q, at]); else ok = false;
+        });
+        if (!ok || !qs.length) return;
+        var last = fix.reduce(function (m, x) { return x[1] > m ? x[1] : m; }, '') || s.session_date + 'T23:00:00Z';
+        fix.forEach(function (x) { ops.push(function () { return S.backend.update('study_session_questions', x[0].id, { completion_status: 'completed', completed_at: x[1] }); }); });
+        ops.push(function () { return S.backend.update('study_sessions', s.id, { status: 'completed', completed_at: last, completed_on: s.session_date, started_at: s.started_at || last }); });
+      });
+      if (!ops.length) return Promise.resolve(0);
+      return ops.reduce(function (p, f) { return p.then(f); }, Promise.resolve()).then(S.refresh).then(function () { return ops.length; });
     },
     /* Materialize today's plan once (sessions + allocated questions are persisted). */
     ensureToday: function () {
@@ -314,7 +345,7 @@
         var built = goal && Planner.sessionsOn(today).some(function (s) { return !Planner.isRescheduledIn(s); });
         if (built || type === 'off') return n ? S.refresh() : null;
         return Planner.buildDay(today, type, goal).then(S.refresh);
-      }).then(function () { return Planner.syncRevisionSession(); }));
+      }).then(function () { return Planner.repairMissed(); }).then(function () { return Planner.syncRevisionSession(); }));
     },
     /* Root-cause fix for the empty Revision session: it used to be filled once, when the day was created
        (usually before any practice), and never again. It now picks up every revision that is due or

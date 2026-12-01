@@ -209,6 +209,22 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ✓ ' + m); };
   ok(S.Revisions.pendingFor('ng-5').revision_date === '2026-12-01' && S.Revisions.pendingFor('ts-5').revision_date === '2026-12-01', 'already-scheduled revisions move to the day after they were practised');
   ok(S.Revisions.due('2026-12-01').length === 2, 'so yesterday’s questions are due today');
 
+  console.log('Practised but not ticked in the session (the real Monday case)');
+  storage = {};
+  w = boot('2026-11-30'); await settle(w); S = w.Services;
+  const jsS = S.DayPlanner.sessionsOn('2026-11-30').find(s => s.session_title === 'JavaScript');
+  const rowsJ = S.DayPlanner.questionsOf(jsS.id);
+  for (const r of rowsJ) { await S.Progress.record(r.question_id, 4, { duration: 1 }); await S.backend.update('study_session_questions', r.id, { completion_status: 'pending', completed_at: null }); }
+  await S.backend.update('study_sessions', jsS.id, { status: 'upcoming' }); await S.refresh();
+  w = boot('2026-12-01'); await settle(w); S = w.Services;
+  ok(S.DayPlanner.session(jsS.id).status === 'completed', 'at rollover, a session whose questions were all practised (from any screen) is Completed, not Missed');
+  // already-missed data (as stored before this fix) is repaired on load
+  for (const r of S.DayPlanner.questionsOf(jsS.id)) await S.backend.update('study_session_questions', r.id, { completion_status: 'carried_forward' });
+  await S.backend.update('study_sessions', jsS.id, { status: 'missed' }); await S.refresh();
+  w = boot('2026-12-01'); await settle(w); S = w.Services;
+  ok(S.DayPlanner.session(jsS.id).status === 'completed' && S.DayPlanner.questionsOf(jsS.id).every(r => r.completion_status === 'completed'), 'wrongly-missed past sessions are repaired to Completed');
+  ok(S.DayPlanner.session(jsS.id).completed_on === '2026-11-30', 'repaired session keeps its real completion date');
+
   if (errors.length) { console.log('Console errors:\n' + errors.join('\n')); process.exit(1); }
   console.log('\nLearn E2E: all acceptance checks passed');
   process.exit(0);
