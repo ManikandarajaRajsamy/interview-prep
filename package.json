@@ -7,7 +7,8 @@
     "test": "node --test tests/planner.test.js tests/store.test.js && node tests/e2e.js && node tests/learn.e2e.js",
     "seed": "node scripts/gen-seed.js",
     "start": "npx --yes http-server@14.1.1 -p 8080 -c-1 .",
-    "setup:supabase": "node scripts/setup-supabase.js"
+    "setup:supabase": "node scripts/setup-supabase.js",
+    "migrate": "node scripts/migrate.js"
   },
   "devDependencies": {
     "jsdom": "24.1.3"

@@ -194,7 +194,7 @@
     if (LS.available()) main.appendChild(playerBar());
     main.appendChild(paceBar());
     if (RV.previousDayMode()) main.appendChild(yesterdayBar());
-    if (!LS.available()) main.appendChild(el('div', 'banner', 'XP, streaks, achievements and the daily challenge need the database update: run supabase/migrations/002_learning_gamification.sql in Supabase.'));
+    if (!LS.available()) main.appendChild(el('div', 'banner', 'One-time database update needed: run npm run migrate in the site folder (or run supabase/migrations/002 and 003 in the Supabase SQL editor). Your existing progress is not affected.'));
     kpis([
       { icon: '📚', label: 'Total questions', value: c.total, color: '#6c5ce7', onclick: function () { go('#/list/all'); } },
       { icon: '✅', label: 'Practised', value: c.practised, color: '#00b894', onclick: function () { go('#/list/practised'); } },
@@ -578,7 +578,7 @@
   }
   function renderChallenge(sub) {
     var c = LS.challengeOn(D.today());
-    if (!LS.available()) { header('Daily random challenge', 'Daily Random Challenge'); main.appendChild(el('div', 'banner', 'Run supabase/migrations/002_learning_gamification.sql to enable the daily challenge.')); nav.classList.add('hidden'); return; }
+    if (!LS.available()) { header('Daily random challenge', 'Daily Random Challenge'); main.appendChild(el('div', 'banner', 'One-time database update needed: run npm run migrate in the site folder (or run supabase/migrations/002 and 003 in the Supabase SQL editor). Your existing progress is not affected.')); nav.classList.add('hidden'); return; }
     if (!c) { header('Daily random challenge', 'Daily Random Challenge'); main.appendChild(empty('No questions are available for a challenge today.')); nav.classList.add('hidden'); return; }
     var qs = LS.challengeQs(c.id), st = LS.challengeStats(c);
     if (sub === 'run' && c.status !== 'completed') {
@@ -623,7 +623,7 @@
   }
   function renderAchievements() {
     header('Progress management', 'Achievements');
-    if (!LS.available()) { main.appendChild(el('div', 'banner', 'Run supabase/migrations/002_learning_gamification.sql to enable achievements.')); nav.classList.add('hidden'); return; }
+    if (!LS.available()) { main.appendChild(el('div', 'banner', 'One-time database update needed: run npm run migrate in the site folder (or run supabase/migrations/002 and 003 in the Supabase SQL editor). Your existing progress is not affected.')); nav.classList.add('hidden'); return; }
     main.appendChild(playerBar());
     var st = LS.streak(), rs = LS.revisionStreak(), first = LS.firstDate(), q = LS.qualifyingDates(), missed = 0;
     if (first) for (var d = first; d < D.today(); d = D.addDays(d, 1)) if (!q[d]) missed++;

@@ -52,7 +52,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   console.log(' ready.');
 
   // 2. schema + seed (both idempotent)
-  for (const f of ['supabase/migrations/001_schema.sql', 'supabase/seed.sql']) {
+  // every migration in order (001, seed, 002, 003, ...); all are idempotent
+  const later = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).filter(f => /^\d{3}_.*\.sql$/.test(f) && !f.startsWith('001_')).sort().map(f => 'supabase/migrations/' + f);
+  for (const f of ['supabase/migrations/001_schema.sql', 'supabase/seed.sql'].concat(later)) {
     process.stdout.write('Running ' + f + '... ');
     for (let i = 0; ; i++) {
       try { await api('POST', '/projects/' + ref + '/database/query', { query: fs.readFileSync(path.join(ROOT, f), 'utf8') }); break; }
