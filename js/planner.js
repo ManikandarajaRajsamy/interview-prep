@@ -20,13 +20,15 @@
     javascript_daily_target: 5,
     typescript_daily_target: 3,
     angular_daily_target: 6,
-    study_days: [1, 2, 3, 4, 5, 6],
-    weekly_review_day: 0,
+    study_days: [0, 1, 2, 3, 4, 5, 6],   // study every day
+    weekly_review_day: null,             // no weekly review day (can be turned on in Settings)
     revision_settings: {
       intervals: { 1: 1, 2: 2, 3: 3, 4: 7, 5: 15 },
       revision_minutes: 30,
       max_revisions_per_day: 10,
-      review_day_max_revisions: 25
+      review_day_max_revisions: 25,
+      mode: 'previous_day',   // 'previous_day': everything covered today is revised once tomorrow; 'spaced': confidence intervals
+      plan_version: 3
     }
   };
 
@@ -34,7 +36,8 @@
     var out = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
     if (!s) return out;
     Object.keys(out).forEach(function (k) {
-      if (s[k] !== undefined && s[k] !== null && k !== 'revision_settings') out[k] = s[k];
+      if (k === 'weekly_review_day') { if (s[k] !== undefined) out[k] = s[k] === '' ? null : s[k]; }   // null = no weekly review
+      else if (s[k] !== undefined && s[k] !== null && k !== 'revision_settings') out[k] = s[k];
     });
     var rs = s.revision_settings || {};
     Object.keys(out.revision_settings).forEach(function (k) {

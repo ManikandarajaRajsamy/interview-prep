@@ -30,7 +30,8 @@ Live: https://manikandarajarajsamy.github.io/interview-prep/
 
 ## How the plan works
 
-- **Default plan:** Mon–Sat, 07:00–09:00: JavaScript 5 (07:00–07:30), TypeScript 3 (07:30–08:00),
+- **Default plan:** every day (no weekly review day; you can turn one on in Settings). Plans saved on the old default
+  (Mon–Sat + Sunday review) are switched to every day once; customised plans are left alone. The classic pattern was Mon–Sat, 07:00–09:00: JavaScript 5 (07:00–07:30), TypeScript 3 (07:30–08:00),
   Angular 6 (08:00–08:30), Revision (08:30–09:00). Sunday is the weekly review (no new questions).
   From an empty start this covers all 275 questions in 20 study days: 14 a day for days 1–18, 12 on day 19, 11 on day 20
   (weeks: 84 / 84 / 84 / 23).
@@ -103,3 +104,34 @@ npm run seed         # regenerate supabase/seed.sql from js/questions.js
   questions in one transaction.
 - Unique indexes prevent duplicate questions in a session, a question in two active sessions on the same day, and more
   than one pending revision per question.
+
+## Learn · Revise · Challenge (gamification)
+
+**Database:** run `supabase/migrations/002_learning_gamification.sql` once in the Supabase SQL editor (safe to re-run; it never
+changes the 275 questions or existing progress). Until it is run, the app keeps working and shows a notice instead of XP,
+streaks and the challenge. Local mode needs no setup.
+
+- **Revision engine:** practising a question with a confidence rating schedules its revision (1/2/3/7/15 days). The day's
+  Revision session now refreshes itself whenever the app loads and after each practice (it used to be filled only once, when the
+  day was created, which left it at 0). Categories: Due today, Overdue (1–6 days late), Missed (7+ days late, still due),
+  Upcoming, Completed. **Start daily revision** (`#/revise`) shows one question at a time. Skipped revisions stay pending; they are never completed for you.
+- **Daily Random Challenge** (`#/challenge`): 5 questions per calendar date (2 JS / 1 TS / 2 Angular, only questions not yet covered, never
+  in that day's planned sessions), saved so a refresh shows the same five.
+- **Separate activity tracking:** every explicit completion is one `learning_activity` row typed `planned`, `revision` or
+  `challenge`, dated by the actual completion date. Unique coverage comes only from question status, so repeats never inflate it.
+- **XP** (`js/gamification.js` → `CONFIG`): new question 10, due revision 5, challenge question 5, all five +25, all topic
+  targets +20, all due revisions done +15. Each award has a unique `award_key` (DB unique constraint), so nothing is paid twice.
+- **Levels, streaks, achievements, missions:** a streak day needs all topic targets, all due revisions, or the challenge.
+  Opening the app never counts. Dates use this device's local time zone.
+- **Analytics:** daily activity (daily/weekly/monthly), overall activity (7/30/90 days/all) and a date-wise tracker. Tap a date (`#/day/<date>`) for its full history.
+
+Tests: `npm test` runs the planner unit tests, the original scenario test and `tests/learn.e2e.js` (the acceptance scenarios).
+
+- **Pace status bar** (Dashboard and Day Planner): your average new questions per day over the last 7 days, the date you will
+  cover all 275 at that pace, the plan's finish date, days ahead or behind, and the per-day rate needed to finish on time.
+
+- **Revision style (default: previous day, once):** everything you cover on a day is revised once the next day, whatever the
+  confidence. A completed revision ends it; **Needs more practice** brings it back the following day; unrevised questions carry
+  forward until done. The Day Planner shows a *Revise yesterday first* bar, lists the Revision session first and asks before you
+  start new questions with revisions pending. The Revision tracker has a per-day table (covered → revised → pending).
+  The confidence-spaced style (1/2/3/7/15 days) is still available in Settings. Supabase: run `supabase/migrations/003_previous_day_revision.sql` after 002.

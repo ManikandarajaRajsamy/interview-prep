@@ -60,7 +60,7 @@
         S.reload().then(function () { if (S.onLiveUpdate) S.onLiveUpdate(); });
       };
       S.backend = ob;
-      var prepare = function () { return (S.data.settingsRow ? Promise.resolve() : Settings.save(P.DEFAULT_SETTINGS, true)).then(function () { return Planner.ensureToday(); }); };
+      var prepare = function () { return (S.data.settingsRow ? S.upgradePlan() : Settings.save(P.DEFAULT_SETTINGS, true)).then(function () { return Planner.ensureToday(); }); };
       if (ob.fromCache) {
         // Open instantly from the cached copy, then refresh from the server in the background.
         build(ob.snapshot());
@@ -71,7 +71,7 @@
     }
     S.backend = new root.Store.LocalBackend();
     return S.reload().then(function () {
-      if (!S.data.settingsRow) return Settings.save(P.DEFAULT_SETTINGS, true);
+      return !S.data.settingsRow ? Settings.save(P.DEFAULT_SETTINGS, true) : S.upgradePlan();
     }).then(function () { return Planner.ensureToday(); });
   };
   /* Rebuild from the in-memory copy (instant) after a change; server sync happens in the background. */
@@ -79,13 +79,38 @@
     if (S.backend && S.backend.snapshot) { build(S.backend.snapshot()); return Promise.resolve(); }
     return S.reload();
   };
+  /* One-time upgrade: plans still on the old default (Mon–Sat + Sunday review) move to studying every day.
+     Plans the user customised are left alone. Runs once (revision_settings.plan_version = 2). */
+  S.upgradePlan = function () {
+    var raw = S.data.settingsRow, rs = raw && raw.revision_settings || {};
+    if (!raw || rs.plan_version >= 3) return Promise.resolve(false);
+    var n = P.normalizeSettings(raw), chain = Promise.resolve();
+    if (!(rs.plan_version >= 2)) {
+      var days = (n.study_days || []).slice().sort().join(',');
+      if (days === '1,2,3,4,5,6' && +raw.weekly_review_day === 0) { n.study_days = [0, 1, 2, 3, 4, 5, 6]; n.weekly_review_day = null; }
+    }
+    // v3: revise the previous day's questions once. Pending revisions move to the day after their last practice.
+    n.revision_settings.mode = 'previous_day';
+    S.data.revisions.filter(function (r) { return r.revision_status === 'pending'; }).forEach(function (r) {
+      var last = S.data.history.filter(function (h) { return h.question_id === r.question_id; }).map(function (h) { return h.practice_date; }).sort().pop();
+      var target = last ? D.addDays(last, 1) : r.revision_date;
+      if (target < r.revision_date) chain = chain.then(function () { return S.backend.update('revision_schedule', r.id, { revision_date: target }); })
+        .then(function () { return S.backend.upsertProgress({ question_id: r.question_id, next_revision_at: target }); });
+    });
+    n.revision_settings.plan_version = 3;
+    return chain.then(function () { return Settings.save(n, true); }).then(function () { return true; });
+  };
   S.reload = function () {
     return guard(S.backend.loadAll()).then(build);
   };
   function build(d) {
     {
       var data = { progress: {}, history: d.practice_history, revisions: d.revision_schedule, goals: d.daily_goals,
-        sessions: d.study_sessions, sessionQs: d.study_session_questions, settingsRow: d.settings };
+        sessions: d.study_sessions, sessionQs: d.study_session_questions, settingsRow: d.settings,
+        // learning activity, gamification and daily challenge (migration 002; empty until used)
+        activity: d.learning_activity || [], xp: d.xp_transactions || [], challenges: d.random_challenges || [],
+        challengeQs: d.random_challenge_questions || [], achievements: d.user_achievements || [],
+        gamification: (d.user_gamification || [])[0] || null };
       d.progress.forEach(function (r) { data.progress[r.question_id] = r; });
       data.history.sort(function (a, b) { return a.created_at < b.created_at ? -1 : 1; });
       data.settings = P.normalizeSettings(d.settings);
@@ -139,8 +164,12 @@
       var pr = Progress.get(qid), wasDone = Progress.isDone(qid);
       var type = opts.type || (wasDone ? 'revision' : 'new');
       var status = opts.status || (pr.status === 'CONFIDENT' && confidence >= 4 ? 'CONFIDENT' : 'PRACTISED');
+      var rs = S.data.settings.revision_settings, once = Revisions.previousDayMode();
+      // previous-day mode: a new question is revised tomorrow; a completed revision ends it (unless it needs more practice)
+      var next = !(once && type === 'revision' && !opts.needsPractice);
+      var intervals = once ? { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 } : rs.intervals;
       return guard(S.backend.recordPractice({ question_id: qid, confidence: +confidence, duration: Math.max(1, Math.min(120, opts.duration || 1)),
-        type: type, status: status, today: D.today(), intervals: S.data.settings.revision_settings.intervals })).then(S.refresh).then(Planner.syncSessions);
+        type: type, status: status, today: D.today(), intervals: intervals, schedule_next: next })).then(S.refresh).then(Planner.syncSessions).then(function () { return Planner.syncRevisionSession(); });
     },
     markConfident: function (qid, opts) {
       if (!Progress.isDone(qid)) return Progress.record(qid, 5, { status: 'CONFIDENT', duration: opts && opts.duration });
@@ -148,6 +177,7 @@
       return guard(S.backend.upsertProgress({ question_id: qid, status: 'CONFIDENT', confidence_level: Math.max(4, pr.confidence_level || 0) })).then(S.refresh).then(Planner.syncSessions);
     },
     changeConfidence: function (qid, c) {
+      if (Revisions.previousDayMode()) return guard(S.backend.upsertProgress({ question_id: qid, confidence_level: +c })).then(S.refresh);
       var pr = Progress.get(qid), old = pr.confidence_level || 0, today = D.today();
       var target = D.addDays(today, +S.data.settings.revision_settings.intervals[c] || 1);
       var pending = Revisions.pendingFor(qid), chain = Promise.resolve();
@@ -175,24 +205,48 @@
 
   /* ---------- RevisionService ---------- */
   var Revisions = S.Revisions = {
+    previousDayMode: function () { return (S.data.settings.revision_settings.mode || 'previous_day') === 'previous_day'; },
+    cap: function () { return Revisions.previousDayMode() ? 1000 : (+S.data.settings.revision_settings.max_revisions_per_day || 10); },
+    /* Previous-day tracker: for each date you covered new questions, how many have been revised since. */
+    dayTracker: function (n) {
+      var byDate = {}, revisedOn = {}, today = D.today();
+      S.data.history.forEach(function (h) {
+        if (h.practice_type === 'new') { (byDate[h.practice_date] = byDate[h.practice_date] || {})[h.question_id] = true; }
+      });
+      S.data.history.forEach(function (h) {
+        if (h.practice_type !== 'revision') return;
+        Object.keys(byDate).forEach(function (d) { if (byDate[d][h.question_id] && h.practice_date > d) { var k = d + '|' + h.question_id; if (!revisedOn[k] || h.practice_date < revisedOn[k]) revisedOn[k] = h.practice_date; } });
+      });
+      return Object.keys(byDate).sort().reverse().slice(0, n || 60).map(function (d) {
+        var ids = Object.keys(byDate[d]), done = ids.filter(function (id) { return revisedOn[d + '|' + id]; });
+        var dates = done.map(function (id) { return revisedOn[d + '|' + id]; }).sort();
+        var status = done.length === ids.length ? 'complete' : d >= today ? 'tomorrow' : done.length ? 'partial' : D.addDays(d, 1) === today ? 'due' : 'overdue';
+        return { date: d, ids: ids, covered: ids.length, revised: done.length, pending: ids.length - done.length, firstRevised: dates[0] || null, lastRevised: dates[dates.length - 1] || null, status: status,
+          pendingIds: ids.filter(function (id) { return !revisedOn[d + '|' + id]; }) };
+      });
+    },
     pendingFor: function (qid) { return S.data.revisions.filter(function (r) { return r.question_id === qid && r.revision_status === 'pending'; })[0] || null; },
     categories: function (date) {
       date = date || D.today();
-      var out = { overdue: [], dueToday: [], upcoming: [], completed: [] };
+      var out = { overdue: [], dueToday: [], upcoming: [], completed: [], missed: [] };
+      var missAfter = +(S.data.settings.revision_settings.missed_after_days || 7);
       S.data.revisions.forEach(function (r) {
         if (r.revision_status === 'completed') out.completed.push(r);
         else if (r.revision_status === 'pending') {
-          if (r.revision_date < date) out.overdue.push(r); else if (r.revision_date === date) out.dueToday.push(r); else out.upcoming.push(r);
+          if (r.revision_date < date) (D.diffDays(r.revision_date, date) >= missAfter ? out.missed : out.overdue).push(r);
+          else if (r.revision_date === date) out.dueToday.push(r); else out.upcoming.push(r);
         }
       });
       var conf = function (q) { return Progress.get(q).confidence_level; };
+      // Missed = still pending a week or more after its date. It stays due until you record it.
+      out.missed = P.prioritizeRevisions(out.missed, conf, date);
       out.overdue = P.prioritizeRevisions(out.overdue, conf, date);
       out.dueToday = P.prioritizeRevisions(out.dueToday, conf, date);
       out.upcoming.sort(function (a, b) { return a.revision_date < b.revision_date ? -1 : 1; });
       out.completed.sort(function (a, b) { return (a.completed_at || '') > (b.completed_at || '') ? -1 : 1; });
       return out;
     },
-    due: function (date) { var c = Revisions.categories(date); return c.overdue.concat(c.dueToday); },
+    due: function (date) { var c = Revisions.categories(date); return c.missed.concat(c.overdue, c.dueToday); },
     schedule: function (qid, date) {
       var pending = Revisions.pendingFor(qid);
       var op = pending ? S.backend.update('revision_schedule', pending.id, { revision_date: date })
@@ -215,7 +269,7 @@
       var n = P.normalizeSettings(s);
       var row = { study_start_time: n.study_start_time, daily_duration_minutes: +n.daily_duration_minutes,
         javascript_daily_target: +n.javascript_daily_target, typescript_daily_target: +n.typescript_daily_target,
-        angular_daily_target: +n.angular_daily_target, study_days: n.study_days.map(Number), weekly_review_day: +n.weekly_review_day,
+        angular_daily_target: +n.angular_daily_target, study_days: n.study_days.map(Number), weekly_review_day: (n.weekly_review_day === null || n.weekly_review_day === '') ? null : +n.weekly_review_day,
         revision_settings: n.revision_settings };
       var p = guard(S.backend.saveSettings(row)).then(S.refresh);
       return silent ? p : p.then(function () { return Planner.regenerateFuture(); });
@@ -260,13 +314,29 @@
         var built = goal && Planner.sessionsOn(today).some(function (s) { return !Planner.isRescheduledIn(s); });
         if (built || type === 'off') return n ? S.refresh() : null;
         return Planner.buildDay(today, type, goal).then(S.refresh);
-      }));
+      }).then(function () { return Planner.syncRevisionSession(); }));
+    },
+    /* Root-cause fix for the empty Revision session: it used to be filled once, when the day was created
+       (usually before any practice), and never again. It now picks up every revision that is due or
+       overdue, whenever the app loads and after each practice. Capped by "max revisions per day" pending. */
+    syncRevisionSession: function () {
+      var today = D.today();
+      var s = Planner.sessionsOn(today).filter(function (x) { return x.session_type === 'revision' && (x.status === 'upcoming' || x.status === 'in_progress'); })[0];
+      if (!s) return Promise.resolve(0);
+      var rows = Planner.questionsOf(s.id), pending = rows.filter(function (q) { return q.completion_status === 'pending'; }).length;
+      var taken = Planner.allocatedOn(today), room = Math.max(0, Revisions.cap() - pending);
+      var add = Revisions.due(today).filter(function (r) { return !taken[r.question_id]; }).slice(0, room)
+        .map(function (r) { return { session_id: s.id, question_id: r.question_id, session_date: today, completion_status: 'pending', completed_at: null }; });
+      if (!add.length) return Promise.resolve(0);
+      return guard(S.backend.insert('study_session_questions', add)).then(S.refresh).then(function () { return add.length; });
     },
     isRescheduledIn: function (s) { return /^Rescheduled: /.test(s.session_title); },
     buildDay: function (date, type, existingGoal) {
       var st = S.data.settings, slots = P.sessionSlots(st), plan = [], target = 0;
       var taken = Planner.allocatedOn(date), res = Planner.reserved();
       Object.keys(res).forEach(function (k) { taken[k] = true; });
+      // the day's random challenge questions never go into the same day's planned sessions
+      if (S.Learn) S.Learn.challengeIds(date).forEach(function (k) { taken[k] = true; });
       var avail = function (id) { return !Progress.isDone(id) && !taken[id]; };
       if (type === 'study') {
         // Rescheduled-in questions use up their topic's slots so the day is not overloaded.
@@ -281,7 +351,7 @@
             plan.push({ slot: sl, title: TOPIC_META[sl.topic].name, topic: sl.topic, type: 'new', ids: alloc[sl.topic] });
             target += alloc[sl.topic].length;
           } else {
-            var due = Revisions.due(date).slice(0, +st.revision_settings.max_revisions_per_day || 10);
+            var due = Revisions.due(date).slice(0, Revisions.cap());
             plan.push({ slot: sl, title: 'Revision', topic: null, type: 'revision', ids: due.map(function (r) { return r.question_id; }) });
           }
         });
@@ -521,9 +591,30 @@
         if (p.total_revision_count >= 3 && p.confidence_level && p.confidence_level <= 3) repeated.push(p);
         byQ[q.id] = p;
       });
-      Revisions.categories(today).overdue.forEach(function (r) { overdue.push(byQ[r.question_id] || Progress.get(r.question_id)); });
+      var rc = Revisions.categories(today);
+      rc.missed.concat(rc.overdue).forEach(function (r) { overdue.push(byQ[r.question_id] || Progress.get(r.question_id)); });
       var all = {}; [low, frequent, overdue, repeated].forEach(function (a) { a.forEach(function (p) { all[p.question_id] = true; }); });
       return { lowConfidence: low, frequentLow: frequent, overdue: overdue, repeated: repeated, uniqueCount: Object.keys(all).length };
+    },
+    /* Pace: unique new questions per day over the last 7 finished days (today counts only once it beats that). */
+    pace: function () {
+      var today = D.today(), c = Analytics.counts(), first = null, byDate = {};
+      S.data.history.forEach(function (h) { if (h.practice_type === 'new') { byDate[h.practice_date] = (byDate[h.practice_date] || 0) + 1; if (!first || h.practice_date < first) first = h.practice_date; } });
+      var out = { remaining: c.remaining, covered: c.practised, total: c.total, today: byDate[today] || 0, planFinish: Planner.finishDate(), avg: 0, days: 0 };
+      if (first) {
+        var start = D.addDays(today, -7); if (first > start) start = first;
+        var past = 0, n = 0; for (var d = start; d < today; d = D.addDays(d, 1)) { past += byDate[d] || 0; n++; }
+        var avgPast = n ? past / n : 0, avgWithToday = (past + out.today) / (n + 1);
+        out.avg = Math.max(avgPast, avgWithToday); out.days = n + (avgWithToday > avgPast ? 1 : 0);
+      }
+      if (out.remaining === 0) { out.done = true; return out; }
+      if (out.avg > 0) out.paceFinish = D.addDays(today, Math.ceil(out.remaining / out.avg));
+      if (out.planFinish) {
+        var left = Math.max(1, D.diffDays(today, out.planFinish) + 1);
+        out.neededPerDay = Math.ceil(out.remaining / left);
+        if (out.paceFinish) out.diff = D.diffDays(out.paceFinish, out.planFinish);   // + = ahead of plan, - = behind
+      }
+      return out;
     },
     recent: function (n) { return S.data.history.slice(-n).reverse(); },
     sessionReport: function () {

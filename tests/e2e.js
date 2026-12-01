@@ -3,7 +3,8 @@
 const { JSDOM } = require('jsdom'); const fs = require('fs'); const path = require('path'); const assert = require('assert');
 const SITE = process.argv[2] || path.join(__dirname, '..');
 const eq = (a, b, m) => assert.strictEqual(JSON.stringify(a), JSON.stringify(b), m);
-let storage = {}; let errors = [];
+const CLASSIC = { settings: { study_start_time: '07:00', daily_duration_minutes: 120, javascript_daily_target: 5, typescript_daily_target: 3, angular_daily_target: 6, study_days: [1, 2, 3, 4, 5, 6], weekly_review_day: 0, revision_settings: { intervals: { 1: 1, 2: 2, 3: 3, 4: 7, 5: 15 }, revision_minutes: 30, max_revisions_per_day: 10, review_day_max_revisions: 25, mode: 'spaced', plan_version: 3 } } };
+let storage = { 'prep-db-v1': JSON.stringify(CLASSIC) }; let errors = [];
 function boot(dateStr) {
   const html = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8')
     .replace(/<script src="([^"]+)"><\/script>/g, (m, src) => '<script>' + fs.readFileSync(path.join(SITE, src), 'utf8').replace(/<\/script>/g, '<\\/script>') + '</script>');
@@ -177,8 +178,9 @@ function text(w) { return w.document.getElementById('main').textContent; }
   assert.strictEqual(DPs().day('2026-12-01').done, 0, 'Tuesday actual count starts at 0');
   const wedTs = await (async () => { await DPs().materialize('2026-12-02'); return DPs().sessionsOn('2026-12-02').find(s => s.session_title === 'TypeScript'); })();
   eq(DPs().questionsOf(wedTs.id).map(r => r.question_id).slice(0, 2), tsIds.slice(1), 'released questions are first in the next TypeScript session');
-  const allLive = S().data.sessionQs.filter(r => r.completion_status !== 'carried_forward').map(r => r.question_id + '@' + r.session_date);
-  assert.strictEqual(new Set(S().data.sessionQs.filter(r => r.completion_status !== 'carried_forward').map(r => r.question_id)).size, allLive.length, 'no question allocated twice');
+  // new-question allocations are unique (a covered question may come back later in a Revision session by design)
+  const newLive = S().data.sessionQs.filter(r => r.completion_status !== 'carried_forward' && DPs().session(r.session_id).session_type === 'new');
+  assert.strictEqual(new Set(newLive.map(r => r.question_id)).size, newLive.length, 'no question allocated twice as a new question');
   console.log('Study-ahead scenario: early session, actual dates, partial completion and no duplicates verified');
 
   if (errors.length) { console.log('Console errors:\n' + errors.join('\n')); process.exit(1); }

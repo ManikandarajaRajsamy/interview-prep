@@ -4,7 +4,9 @@ const P = require('../js/planner.js');
 const ctx = { window: {} }; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/questions.js'), 'utf8') + ';this.DATA=DATA;', ctx);
 const QS = JSON.parse(JSON.stringify(ctx.DATA)).map(d => ({ id: d[0], topic: d[1] }));
-const S = P.normalizeSettings(null);
+// these tests cover the Mon–Sat + Sunday-review pattern (still available in Settings)
+const S = P.normalizeSettings({ study_days: [1, 2, 3, 4, 5, 6], weekly_review_day: 0 });
+const DAILY = P.normalizeSettings(null);
 const MONDAY = '2026-11-30';
 
 test('all 275 questions with correct topic counts', () => {
@@ -76,4 +78,13 @@ test('revision priority: overdue first, then lowest confidence', () => {
   const conf = { a: 4, b: 1, c: 2 };
   const revs = [{ question_id: 'a', revision_date: '2026-11-29' }, { question_id: 'b', revision_date: '2026-11-30' }, { question_id: 'c', revision_date: '2026-11-30' }];
   assert.deepStrictEqual(P.prioritizeRevisions(revs, id => conf[id], '2026-11-30').map(r => r.question_id), ['a', 'b', 'c']);
+});
+
+test('new default: study every day, no review day, finishes 275 in 20 calendar days; "no weekly review" is kept', () => {
+  assert.deepStrictEqual(DAILY.study_days, [0, 1, 2, 3, 4, 5, 6]); assert.strictEqual(DAILY.weekly_review_day, null);
+  const r = P.project(QS, DAILY, () => false, MONDAY);
+  assert.ok(r.days.every(d => d.type === 'study'));
+  assert.strictEqual(r.finishDate, '2026-12-19');
+  assert.strictEqual(P.normalizeSettings({ weekly_review_day: null }).weekly_review_day, null);
+  assert.strictEqual(P.normalizeSettings({ weekly_review_day: 0 }).weekly_review_day, 0);
 });

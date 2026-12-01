@@ -223,3 +223,17 @@ body{font-family:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-se
 @media (min-width:768px){.kpis{grid-template-columns:repeat(4,1fr)}}
 @media (min-width:768px){.main{max-width:none;margin:0}}
 @media (min-width:1100px){.main{max-width:none;padding:36px 40px 140px}.dgrid{grid-template-columns:1.1fr 1fr}.dgrid .wide{grid-column:1/-1}}
+
+/* ---------- In short (What / Why / Pros / Cons / Remember) ---------- */
+.ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:560px){.ins-grid{grid-template-columns:1fr}}
+.ins-card{border-radius:12px;padding:12px 14px;border:1px solid transparent}
+.ins-label{display:block;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+.ins-text{font-size:16px;line-height:1.5;color:var(--ink)}
+.ins-what{background:#eef4ff;border-color:#cfe0ff}.ins-what .ins-label{color:#2f5fd0}
+.ins-why{background:#f3eefe;border-color:#ddd2fb}.ins-why .ins-label{color:#6c3fd6}
+.ins-pros{background:#eafaf2;border-color:#bfebd4}.ins-pros .ins-label{color:#1b8a55}
+.ins-cons{background:#fff1ee;border-color:#f8cfc5}.ins-cons .ins-label{color:#c2462b}
+.ins-remember{margin-top:12px;border-radius:12px;padding:12px 14px;background:#fff8e1;border:1px dashed #e8c45a;display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.ins-remember .ins-label{color:#9a6b00;margin:0}
+.ins-remember .ins-text{font-weight:600}
