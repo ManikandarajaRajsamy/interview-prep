@@ -465,3 +465,34 @@ body.syncing::after{opacity:.92;transform:none}
 .yd-msg{font-weight:700;font-size:15px;line-height:1.45}
 .yday .bar{margin-top:8px}
 .yday .sc-acts{margin-top:10px}
+
+/* ---------- calm pass: no icon tiles, no gradients, quieter banners ---------- */
+.kpi{border-left:3px solid var(--k);padding:14px 16px}
+.kpi b{font-size:22px}
+.player{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;padding:12px 16px}
+.pl-badge{background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.pl-badge span{opacity:.6}
+.pl-top .muted{color:var(--muted)}
+.pl-track{background:var(--soft);height:8px}
+.pl-track span{background:var(--acc)}
+.pl-streak{background:var(--soft);border:1px solid var(--line);color:var(--ink)}
+.pl-streak.lit{background:#fff4ec;border-color:#f3c9a8}
+.pace,.yday{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--line);padding:10px 14px;margin-bottom:12px}
+.pace.t-ahead,.yday.ok{border-left-color:#00b894;background:var(--card)}
+.pace.t-behind{border-left-color:#e17055;background:var(--card)}
+.pace.t-done{border-left-color:#c9a227;background:var(--card)}
+.pace,.yday.todo{border-left-color:#6c5ce7}
+.yday.idle{border-left-color:#c8cbd8;background:var(--card)}
+.pace-msg,.yd-msg{font-weight:600;font-size:14px}
+.pace-track{height:6px}
+.mi-i{width:10px;height:10px;border-radius:50%;flex:none;background:#c8cbd8;display:inline-grid;place-items:center;font-size:9px;color:#fff;margin:0 4px}
+.mk-js{background:#d9731a}.mk-ts{background:#1b7fa3}.mk-ng{background:#7a4cc2}.mk-rev{background:#0f9d76}.mk-ch{background:#e84393}
+.mission.ok .mi-i{background:#00b894;width:16px;height:16px;margin:0 1px}
+.mi-sub{margin-left:26px}
+.badge .bi{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:13px;font-weight:800;background:#eceef5;color:#8a8fa3;letter-spacing:-.3px}
+.badge.on .bi{background:#241a3d;color:#fff}
+.badge.on{background:var(--card);border-color:var(--line)}
+.badges.mini .bi{width:30px;height:30px;font-size:11px}
+.celebrate{border-color:var(--line);text-align:left;padding:14px 18px}
+.xpfloat{background:var(--ink);color:#fff}
+.ins-label{letter-spacing:.04em}

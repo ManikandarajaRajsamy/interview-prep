@@ -20,7 +20,7 @@
   S.notify = toast;
   function card(title, meta, cls) { var c = el('section', 'card' + (cls ? ' ' + cls : '')), h = el('h3', '', title); if (meta) h.appendChild(typeof meta === 'string' ? el('em', '', meta) : meta); c.appendChild(h); return c; }
   function header(kicker, title, acts) { var dh = el('div', 'dh'), l = el('div'); add(l, el('small', '', kicker), el('h1', '', title)); dh.appendChild(l); if (acts) { var a = el('div', 'acts'); acts.forEach(function (b) { a.appendChild(b); }); dh.appendChild(a); } main.appendChild(dh); }
-  function kpis(items) { var k = el('div', 'kpis'); items.forEach(function (x) { var c = el(x.onclick ? 'button' : 'div', 'kpi' + (x.onclick ? ' click' : '')); c.style.setProperty('--k', x.color); add(c, el('div', 'ic', x.icon)); var t = el('div'); add(t, el('b', '', String(x.value)), el('span', '', x.label)); c.appendChild(t); if (x.onclick) { c.type = 'button'; c.onclick = x.onclick; } k.appendChild(c); }); main.appendChild(k); }
+  function kpis(items) { var k = el('div', 'kpis'); items.forEach(function (x) { var c = el(x.onclick ? 'button' : 'div', 'kpi' + (x.onclick ? ' click' : '')); c.style.setProperty('--k', x.color); var t = el('div'); add(t, el('b', '', String(x.value)), el('span', '', x.label)); c.appendChild(t); if (x.onclick) { c.type = 'button'; c.onclick = x.onclick; } k.appendChild(c); }); main.appendChild(k); }
   function ring(v, txt, sub, color) { var r = el('div', 'ring'); r.style.setProperty('--v', Math.max(0, Math.min(100, v || 0))); if (color) r.style.setProperty('--rc', color); var i = el('div'), w = el('div'); add(w, el('b', '', txt), sub ? el('span', '', sub) : null); i.appendChild(w); r.appendChild(i); return r; }
   function bar(v, color) { var b = el('div', 'bar'), s = el('span'); s.style.width = Math.max(0, Math.min(100, v || 0)) + '%'; if (color) s.style.background = color; b.appendChild(s); return b; }
   function empty(msg) { return el('div', 'empty-state', msg); }
@@ -112,13 +112,13 @@
       DP.sessionsOn(today).forEach(function (s) {
         var st = DP.sessionStats(s);
         if (st.total && (st.status === 'upcoming' || st.status === 'in_progress') && hm(s.start_time) <= hhmm && hm(s.end_time) > hhmm)
-          Reminders.send('session:' + s.id, '⏰ ' + s.session_title + ' session now', st.pending + ' question' + (st.pending === 1 ? '' : 's') + ' to practise (' + hm(s.start_time) + '–' + hm(s.end_time) + ').', '#/planner');
+          Reminders.send('session:' + s.id, '' + s.session_title + ' session now', st.pending + ' question' + (st.pending === 1 ? '' : 's') + ' to practise (' + hm(s.start_time) + '–' + hm(s.end_time) + ').', '#/planner');
         if (/^Rescheduled: /.test(s.session_title) && st.pending)
-          Reminders.send('resched:' + s.id, '📅 Rescheduled for today', s.session_title.replace('Rescheduled: ', '') + ': ' + st.pending + ' question(s) moved to today.', '#/planner');
+          Reminders.send('resched:' + s.id, 'Rescheduled for today', s.session_title.replace('Rescheduled: ', '') + ': ' + st.pending + ' question(s) moved to today.', '#/planner');
       });
       var c = RV.categories(today), due = c.dueToday.length, over = c.overdue.length;
       if (due + over > 0 && hhmm >= hm(S.Settings.get().study_start_time))
-        Reminders.send('revisions:' + today, '🔁 Revisions due today', due + ' due' + (over ? ', ' + over + ' overdue' : '') + '. Open the Revision tracker.', '#/revisions');
+        Reminders.send('revisions:' + today, 'Revisions due today', due + ' due' + (over ? ', ' + over + ' overdue' : '') + '. Open the Revision tracker.', '#/revisions');
     }
   };
   window.Reminders = Reminders;
@@ -184,11 +184,11 @@
     try { lastQ = localStorage.getItem('prep-last'); } catch (e) { lastQ = null; }
     var acts = [];
     var cur = day.sessions.filter(function (x) { return x.s.id && (x.stats.status === 'in_progress' || x.stats.status === 'upcoming') && x.stats.total; })[0];
-    if (cur) acts.push(btn('\u25B6 ' + (cur.stats.status === 'in_progress' ? 'Continue' : 'Start') + ' ' + cur.s.session_title, 'btn', function () { startSession(cur.s); }));
-    else if (c.remaining > 0) acts.push(btn('\u25B6 Next available session', 'btn', nextAvailable));
-    else if (lastQ && Q.get(lastQ)) acts.push(btn('\u25B6 Continue Q' + Q.get(lastQ).number, 'btn', function () { go('#/q/' + lastQ); }));
+    if (cur) acts.push(btn('' + (cur.stats.status === 'in_progress' ? 'Continue' : 'Start') + ' ' + cur.s.session_title, 'btn', function () { startSession(cur.s); }));
+    else if (c.remaining > 0) acts.push(btn('Next available session', 'btn', nextAvailable));
+    else if (lastQ && Q.get(lastQ)) acts.push(btn('Continue Q' + Q.get(lastQ).number, 'btn', function () { go('#/q/' + lastQ); }));
     acts.push(btn('Day Planner', 'btn ghost', function () { go('#/planner'); }));
-    acts.push(btn('☰ Browse', 'btn ghost', function () { openPanel(true); }));
+    acts.push(btn('Browse', 'btn ghost', function () { openPanel(true); }));
     header('Senior Analyst · Interview Prep', 'Your prep dashboard', acts);
     modeBanner();
     if (LS.available()) main.appendChild(playerBar());
@@ -196,10 +196,10 @@
     if (RV.previousDayMode()) main.appendChild(yesterdayBar());
     if (!LS.available()) main.appendChild(el('div', 'banner', 'One-time database update needed: run npm run migrate in the site folder (or run supabase/migrations/002 and 003 in the Supabase SQL editor). Your existing progress is not affected.'));
     kpis([
-      { icon: '📚', label: 'Total questions', value: c.total, color: '#6c5ce7', onclick: function () { go('#/list/all'); } },
-      { icon: '✅', label: 'Practised', value: c.practised, color: '#00b894', onclick: function () { go('#/list/practised'); } },
-      { icon: '⭐', label: 'Confident', value: c.confident, color: '#fdcb6e', onclick: function () { go('#/list/confident'); } },
-      { icon: '⏳', label: 'Remaining', value: c.remaining, color: '#e17055', onclick: function () { go('#/list/remaining'); } }
+      { icon: '', label: 'Total questions', value: c.total, color: '#6c5ce7', onclick: function () { go('#/list/all'); } },
+      { icon: '', label: 'Practised', value: c.practised, color: '#00b894', onclick: function () { go('#/list/practised'); } },
+      { icon: '', label: 'Confident', value: c.confident, color: '#fdcb6e', onclick: function () { go('#/list/confident'); } },
+      { icon: '', label: 'Remaining', value: c.remaining, color: '#e17055', onclick: function () { go('#/list/remaining'); } }
     ]);
     var g = el('div', 'dgrid'); main.appendChild(g);
     if (LS.available()) g.appendChild(missionsCard());
@@ -294,7 +294,7 @@
         pr.then(function (ok) { if (!ok) cb.checked = !cb.checked; else { route(); window.scrollTo(0, y); var n = document.querySelector('.tklist'); if (n) n.scrollTop = ly; } });
       };
       add(row, cb, el('span', 'tkn', 'Q' + qq.number), el('span', 'tkq', qq.title));
-      if (p.status === 'CONFIDENT') row.appendChild(el('span', 'tkc', '⭐'));
+      if (p.status === 'CONFIDENT') row.appendChild(el('span', 'tkc', ''));
       if (p.status === 'LEARNING') row.appendChild(el('span', 'chip st-learning', 'Learning'));
       row.appendChild(btn('Open', 'tko', function (e) { e.preventDefault(); go('#/q/' + qq.id); }));
       tl.appendChild(row);
@@ -314,9 +314,9 @@
     requestAnimationFrame(function () { requestAnimationFrame(function () { fill.style.width = lv.pct + '%'; }); }); lastXpPct = lv.pct;
     add(mid, top, track);
     var stk = el('button', 'pl-streak' + (st.today ? ' lit' : '')); stk.type = 'button'; stk.title = 'Current streak · longest ' + st.longest + ' days';
-    add(stk, el('b', '', '🔥 ' + st.current), el('span', '', st.today ? 'day streak · today done' : 'day streak'));
+    add(stk, el('b', '', '' + st.current), el('span', '', st.today ? 'day streak · today done' : 'day streak'));
     stk.onclick = function () { go('#/achievements'); };
-    var xp = el('div', 'pl-xp'); add(xp, el('b', '', '⭐ ' + lv.xp), el('span', '', 'total XP'));
+    var xp = el('div', 'pl-xp'); add(xp, el('b', '', '' + lv.xp), el('span', '', 'total XP'));
     add(w, badge, mid, xp, stk);
     return w;
   }
@@ -324,12 +324,12 @@
   function yesterdayBar() {
     var today = D.today(), rows = RV.dayTracker(30).filter(function (r) { return r.date < today; });
     var y = rows[0], older = rows.slice(1).reduce(function (s2, r) { return s2 + r.pending; }, 0), w = el('section', 'yday');
-    if (!y) { w.classList.add('idle'); w.appendChild(el('div', 'yd-msg', '🔁 Nothing to revise yet. Everything you cover today comes back tomorrow for one revision.')); return w; }
+    if (!y) { w.classList.add('idle'); w.appendChild(el('div', 'yd-msg', 'Nothing to revise yet. Everything you cover today comes back tomorrow for one revision.')); return w; }
     var when = y.date === D.addDays(today, -1) ? 'yesterday (' + fmt(y.date) + ')' : 'your last study day (' + fmt(y.date) + ')';
     var done = y.pending === 0, pc = y.covered ? y.revised / y.covered * 100 : 0;
     w.classList.add(done && !older ? 'ok' : 'todo');
-    add(w, el('div', 'yd-msg', (done ? '✅ All ' + y.covered + ' questions from ' + when + ' revised.' + (older ? '' : ' Go ahead with today’s sessions.') : '🔁 Revise ' + when + ' first: ' + y.revised + ' of ' + y.covered + ' questions revised, ' + y.pending + ' to go.') + (older ? ' ' + older + ' still pending from earlier days.' : '')), bar(pc, done ? '#00b894' : '#0f9d76'));
-    if (!done || older) { var a2 = el('div', 'sc-acts'); a2.appendChild(btn('▶ Revise now', 'btn', function () { revSkip = {}; go('#/revise'); })); a2.appendChild(btn('Revision tracker', 'btn ghost', function () { go('#/revisions'); })); w.appendChild(a2); }
+    add(w, el('div', 'yd-msg', (done ? 'All ' + y.covered + ' questions from ' + when + ' revised.' + (older ? '' : ' Go ahead with today’s sessions.') : 'Revise ' + when + ' first: ' + y.revised + ' of ' + y.covered + ' questions revised, ' + y.pending + ' to go.') + (older ? ' ' + older + ' still pending from earlier days.' : '')), bar(pc, done ? '#00b894' : '#0f9d76'));
+    if (!done || older) { var a2 = el('div', 'sc-acts'); a2.appendChild(btn('Revise now', 'btn', function () { revSkip = {}; go('#/revise'); })); a2.appendChild(btn('Revision tracker', 'btn ghost', function () { go('#/revisions'); })); w.appendChild(a2); }
     return w;
   }
   function dayTrackerCard() {
@@ -354,16 +354,16 @@
     var p = AN.pace(), w = el('section', 'pace'), msg, tone = 'ok';
     var cov = p.total ? p.covered / p.total * 100 : 0;
     var head = el('div', 'pace-top');
-    if (p.done) { msg = '🎓 All ' + p.total + ' questions covered. Keep your revisions going!'; tone = 'done'; }
-    else if (!p.avg && !p.covered) { msg = '🚦 Practise your first question to see when you will finish. Plan finish: ' + (p.planFinish ? fmtLong(p.planFinish) : '—') + '.'; tone = 'start'; }
-    else if (!p.avg) { msg = '😴 No new questions in the last 7 days. Do ' + (p.neededPerDay || '—') + ' a day to finish by the plan date (' + (p.planFinish ? fmtLong(p.planFinish) : '—') + ').'; tone = 'behind'; }
+    if (p.done) { msg = 'All ' + p.total + ' questions covered. Keep your revisions going!'; tone = 'done'; }
+    else if (!p.avg && !p.covered) { msg = 'Practise your first question to see when you will finish. Plan finish: ' + (p.planFinish ? fmtLong(p.planFinish) : '—') + '.'; tone = 'start'; }
+    else if (!p.avg) { msg = 'No new questions in the last 7 days. Do ' + (p.neededPerDay || '—') + ' a day to finish by the plan date (' + (p.planFinish ? fmtLong(p.planFinish) : '—') + ').'; tone = 'behind'; }
     else {
       var avg = Math.round(p.avg * 10) / 10;
-      msg = '📈 At your average pace (' + avg + ' new/day) you will cover all ' + p.total + ' questions by ' + fmtLong(p.paceFinish) + '.';
+      msg = 'At your average pace (' + avg + ' new/day) you will cover all ' + p.total + ' questions by ' + fmtLong(p.paceFinish) + '.';
       if (p.diff == null) tone = 'ok';
-      else if (p.diff > 0) { tone = 'ahead'; msg += ' 🚀 ' + p.diff + ' day' + (p.diff === 1 ? '' : 's') + ' ahead of plan. Keep it up!'; }
-      else if (p.diff < 0) { tone = 'behind'; msg += ' ⚠ ' + (-p.diff) + ' day' + (p.diff === -1 ? '' : 's') + ' behind plan: do ' + p.neededPerDay + ' a day to catch up.'; }
-      else msg += ' ✅ Right on plan.';
+      else if (p.diff > 0) { tone = 'ahead'; msg += ' ' + p.diff + ' day' + (p.diff === 1 ? '' : 's') + ' ahead of plan. Keep it up!'; }
+      else if (p.diff < 0) { tone = 'behind'; msg += ' ' + (-p.diff) + ' day' + (p.diff === -1 ? '' : 's') + ' behind plan: do ' + p.neededPerDay + ' a day to catch up.'; }
+      else msg += ' Right on plan.';
     }
     w.classList.add('t-' + tone);
     head.appendChild(el('div', 'pace-msg', msg)); w.appendChild(head);
@@ -380,7 +380,7 @@
     var l = el('div', 'missions');
     ms.forEach(function (m) {
       var r = el('a', 'mission' + (m.ok ? ' ok' : m.none ? ' idle' : '')); r.href = m.href;
-      var t = el('div', 'mi-t'); add(t, el('span', 'mi-i', m.ok ? '✓' : m.icon), el('span', '', m.text), el('em', '', m.none ? 'none due' : Math.min(m.done, m.target) + ' / ' + m.target));
+      var t = el('div', 'mi-t'); add(t, el('span', 'mi-i mk-' + m.icon, m.ok ? '✓' : ''), el('span', '', m.text), el('em', '', m.none ? 'none due' : Math.min(m.done, m.target) + ' / ' + m.target));
       r.appendChild(t);
       if (m.sub) r.appendChild(el('div', 'mi-sub', m.sub));
       if (!m.none) r.appendChild(bar(m.target ? m.done / m.target * 100 : 0, m.ok ? '#00b894' : '#6c5ce7'));
@@ -399,12 +399,12 @@
     var rl = el('div', 'upn');
     if (!due.length) {
       var nxt = RV.categories().upcoming[0];
-      rl.appendChild(empty(r.completed ? 'All of today’s revisions are done. 🎉' : nxt ? 'Nothing due today. Next revision: ' + fmt(nxt.revision_date) + '.' : 'No revisions yet. Practise a question and rate your confidence; its revision is scheduled automatically.'));
+      rl.appendChild(empty(r.completed ? 'All of today’s revisions are done. ' : nxt ? 'Nothing due today. Next revision: ' + fmt(nxt.revision_date) + '.' : 'No revisions yet. Practise a question and rate your confidence; its revision is scheduled automatically.'));
     }
     due.slice(0, 5).forEach(function (x) { rl.appendChild(qRow(x.question_id, (x.revision_date < today ? 'Overdue · ' : '') + 'conf ' + (PR.get(x.question_id).confidence_level || '—'))); });
     rc.appendChild(rl);
     var a = el('div', 'sc-acts');
-    if (due.length) a.appendChild(btn('▶ Start daily revision', 'btn', function () { revSkip = {}; go('#/revise'); }));
+    if (due.length) a.appendChild(btn('Start daily revision', 'btn', function () { revSkip = {}; go('#/revise'); }));
     a.appendChild(btn('Revision tracker', 'btn ghost', function () { go('#/revisions'); }));
     rc.appendChild(a);
     return rc;
@@ -422,7 +422,7 @@
     LS.challengeQs(c.id).forEach(function (q) { var qq = Q.get(q.question_id), t = qTag(qq); t.classList.add(q.completion_status !== 'pending' ? 'done' : 'todo'); chips.appendChild(t); });
     cc.appendChild(chips);
     var a = el('div', 'sc-acts');
-    a.appendChild(btn(c.status === 'completed' ? 'View challenge' : c.started_at ? '▶ Continue challenge' : '▶ Start challenge', c.status === 'completed' ? 'btn ghost' : 'btn', function () { chSkip = {}; go(c.status === 'completed' ? '#/challenge' : '#/challenge/run'); }));
+    a.appendChild(btn(c.status === 'completed' ? 'View challenge' : c.started_at ? 'Continue challenge' : 'Start challenge', c.status === 'completed' ? 'btn ghost' : 'btn', function () { chSkip = {}; go(c.status === 'completed' ? '#/challenge' : '#/challenge/run'); }));
     cc.appendChild(a);
     return cc;
   }
@@ -440,7 +440,7 @@
   }
   function badgeEl(a, at) {
     var b = el('div', 'badge' + (at ? ' on' : '')); b.title = a[3] + (at ? ' · unlocked ' + fmt(at) : ' · locked');
-    add(b, el('span', 'bi', at ? a[1] : '🔒'), el('b', '', a[2]), el('small', '', at ? 'Unlocked ' + fmt(at) : a[3]));
+    add(b, el('span', 'bi', a[1]), el('b', '', a[2]), el('small', '', at ? 'Unlocked ' + fmt(at) : a[3]));
     return b;
   }
   /* Calendar heatmap: weeks as columns, Mon..Sun rows. Darker = more activity; ring = streak day; red dot = missed. */
@@ -537,7 +537,7 @@
     add(ans, sa, kp, sy);
     if (window.INSHORT && window.INSHORT[qq.id]) { var ib = el('div', 'block inshort'); ib.style.setProperty('--c', color); add(ib, el('h4', '', 'In short'), inShort(qq)); ans.appendChild(ib); }
     var link = el('a', 'linkbtn', 'Open the full question →'); link.href = '#/q/' + qq.id; ans.appendChild(link);
-    var reveal = btn('👁 Show answer', 'btn ghost reveal', function () { var h = ans.classList.toggle('hidden'); reveal.textContent = h ? '👁 Show answer' : '🙈 Hide answer'; });
+    var reveal = btn('Show answer', 'btn ghost reveal', function () { var h = ans.classList.toggle('hidden'); reveal.textContent = h ? 'Show answer' : 'Hide answer'; });
     add(c, reveal, ans);
     var rate = el('div', 'run-rate'); rate.appendChild(el('div', 'rr-h', 'How confident are you now?'));
     var g = el('div', 'conf-grid'), cbs = [];
@@ -562,8 +562,8 @@
     if (!queue.length) {
       header('Daily revision', 'Daily revision', [btn('← Revision tracker', 'btn ghost', function () { go('#/revisions'); })]);
       var skipped = RV.due(today).length, box = el('div', 'estate');
-      if (skipped) add(box, el('div', 'ei', '⏭'), el('h3', '', skipped + ' revision' + (skipped === 1 ? '' : 's') + ' skipped'), el('p', 'muted', 'Skipped revisions stay pending (and overdue tomorrow). They are never marked completed for you.'), btn('Go through skipped ones', 'btn', function () { revSkip = {}; route(); }));
-      else add(box, el('div', 'ei', '🎉'), el('h3', '', t && t.completed ? 'Daily revision complete' : 'Nothing due right now'), el('p', 'muted', t && t.completed ? t.completed + ' revision' + (t.completed === 1 ? '' : 's') + ' completed today. Next ones are scheduled from your latest confidence.' : 'New revisions appear here when they are due.'), btn('Back to dashboard', 'btn ghost', function () { go('#/'); }));
+      if (skipped) add(box, el('div', 'ei', ''), el('h3', '', skipped + ' revision' + (skipped === 1 ? '' : 's') + ' skipped'), el('p', 'muted', 'Skipped revisions stay pending (and overdue tomorrow). They are never marked completed for you.'), btn('Go through skipped ones', 'btn', function () { revSkip = {}; route(); }));
+      else add(box, el('div', 'ei', ''), el('h3', '', t && t.completed ? 'Daily revision complete' : 'Nothing due right now'), el('p', 'muted', t && t.completed ? t.completed + ' revision' + (t.completed === 1 ? '' : 's') + ' completed today. Next ones are scheduled from your latest confidence.' : 'New revisions appear here when they are due.'), btn('Back to dashboard', 'btn ghost', function () { go('#/'); }));
       main.appendChild(box); nav.classList.add('hidden'); return;
     }
     var r = queue[0], total = t ? t.total : queue.length, doneN = t ? t.completed : 0;
@@ -597,14 +597,14 @@
         } });
       return;
     }
-    header('Daily random challenge', 'Daily Random Challenge', [c.status === 'completed' ? null : btn(c.started_at ? '▶ Continue challenge' : '▶ Start challenge', 'btn', function () { chSkip = {}; go('#/challenge/run'); })].filter(Boolean));
+    header('Daily random challenge', 'Daily Random Challenge', [c.status === 'completed' ? null : btn(c.started_at ? 'Continue challenge' : 'Start challenge', 'btn', function () { chSkip = {}; go('#/challenge/run'); })].filter(Boolean));
     kpis([
-      { icon: '🎲', label: 'Questions', value: st.total, color: SER.challenge },
-      { icon: '✅', label: 'Completed', value: st.done + ' / ' + st.total, color: '#00b894' },
-      { icon: '⭐', label: 'XP earned / on offer', value: st.earned + ' / ' + st.xp, color: '#fdcb6e' },
-      { icon: '🏁', label: 'Status', value: c.status === 'completed' ? 'Completed' : c.started_at ? 'In progress' : 'Not started', color: '#6c5ce7' }
+      { icon: '', label: 'Questions', value: st.total, color: SER.challenge },
+      { icon: '', label: 'Completed', value: st.done + ' / ' + st.total, color: '#00b894' },
+      { icon: '', label: 'XP earned / on offer', value: st.earned + ' / ' + st.xp, color: '#fdcb6e' },
+      { icon: '', label: 'Status', value: c.status === 'completed' ? 'Completed' : c.started_at ? 'In progress' : 'Not started', color: '#6c5ce7' }
     ]);
-    if (c.status === 'completed') main.appendChild(el('div', 'ahead', '🎉 Challenge completed ' + (c.completed_at ? 'at ' + new Date(c.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') + '. A new one is ready tomorrow.'));
+    if (c.status === 'completed') main.appendChild(el('div', 'ahead', 'Challenge completed ' + (c.completed_at ? 'at ' + new Date(c.completed_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '') + '. A new one is ready tomorrow.'));
     var box = card('Today’s 5 questions', 'Random · never in today’s planned sessions'), l = el('div', 'upn');
     qs.forEach(function (q, i) {
       var tag = q.completion_status === 'completed' ? '✓ completed · conf ' + q.confidence_level : q.completion_status === 'needs_improvement' ? '↻ needs improvement · conf ' + q.confidence_level : 'pending';
@@ -628,10 +628,10 @@
     var st = LS.streak(), rs = LS.revisionStreak(), first = LS.firstDate(), q = LS.qualifyingDates(), missed = 0;
     if (first) for (var d = first; d < D.today(); d = D.addDays(d, 1)) if (!q[d]) missed++;
     kpis([
-      { icon: '🔥', label: 'Current streak', value: st.current + ' days', color: '#e17055' },
-      { icon: '🏆', label: 'Longest streak', value: st.longest + ' days', color: '#fdcb6e' },
-      { icon: '🔁', label: 'Revision streak', value: rs.current + ' days', color: SER.revision },
-      { icon: '📅', label: 'Missed days', value: missed, color: '#d63031' }
+      { icon: '', label: 'Current streak', value: st.current + ' days', color: '#e17055' },
+      { icon: '', label: 'Longest streak', value: st.longest + ' days', color: '#fdcb6e' },
+      { icon: '', label: 'Revision streak', value: rs.current + ' days', color: SER.revision },
+      { icon: '', label: 'Missed days', value: missed, color: '#d63031' }
     ]);
     var hm2 = card('Streak calendar', 'Last 20 weeks · tap a day'); hm2.classList.add('wide'); hm2.appendChild(heatmap(20));
     hm2.appendChild(el('p', 'muted small', 'A day counts when you hit all daily topic targets, finish the day’s due revisions, or complete the random challenge. Opening the app does not count.'));
@@ -655,16 +655,16 @@
     var r = LS.dayRow(date), acts = LS.activitiesOn(date);
     header('Daily tracker', fmtLong(date), [btn('← Previous', 'btn ghost', function () { go('#/day/' + D.addDays(date, -1)); }), btn('Next →', 'btn ghost', function () { go('#/day/' + D.addDays(date, 1)); }), btn('Day Planner', 'btn ghost', function () { go('#/planner/' + date); })]);
     kpis([
-      { icon: '🆕', label: 'New unique questions', value: r.newUnique, color: SER.planned },
-      { icon: '🔁', label: 'Revisions completed', value: r.revision, color: SER.revision },
-      { icon: '🎲', label: 'Challenge questions', value: r.challenge, color: SER.challenge },
-      { icon: '⭐', label: 'XP earned', value: r.xp, color: '#fdcb6e' }
+      { icon: '', label: 'New unique questions', value: r.newUnique, color: SER.planned },
+      { icon: '', label: 'Revisions completed', value: r.revision, color: SER.revision },
+      { icon: '', label: 'Challenge questions', value: r.challenge, color: SER.challenge },
+      { icon: '', label: 'XP earned', value: r.xp, color: '#fdcb6e' }
     ]);
     kpis([
-      { icon: '📚', label: 'Sessions completed', value: r.sessions, color: '#6c5ce7' },
-      { icon: '🎯', label: 'Daily target achievement', value: r.achievement == null ? '—' : Math.round(r.achievement) + '%', color: '#0984e3' },
-      { icon: '⏱', label: 'Study time', value: r.minutes + ' min', color: '#00b894' },
-      { icon: '🔥', label: 'Streak', value: r.streak ? 'Counted' : 'Not counted', color: '#e17055' }
+      { icon: '', label: 'Sessions completed', value: r.sessions, color: '#6c5ce7' },
+      { icon: '', label: 'Daily target achievement', value: r.achievement == null ? '—' : Math.round(r.achievement) + '%', color: '#0984e3' },
+      { icon: '', label: 'Study time', value: r.minutes + ' min', color: '#00b894' },
+      { icon: '', label: 'Streak', value: r.streak ? 'Counted' : 'Not counted', color: '#e17055' }
     ]);
     var c = card('Learning history', acts.length + ' completions'), l = el('div', 'upn');
     if (!acts.length) l.appendChild(empty('Nothing completed on this day.'));
@@ -684,8 +684,7 @@
     if (!big.length) return;
     var old = document.querySelector('.celebrate'); if (old) old.remove();
     var box = el('div', 'celebrate'); box.setAttribute('role', 'status');
-    box.appendChild(el('div', 'cel-burst', '🎉'));
-    big.slice(0, 4).forEach(function (e) { add(box, el('div', 'cel-row', (e.icon ? e.icon + ' ' : e.kind === 'level' ? '⬆️ ' : '') + e.text)); });
+    big.slice(0, 4).forEach(function (e) { add(box, el('div', 'cel-row', e.text)); });
     if (big.length > 4) box.appendChild(el('div', 'cel-row muted', '+ ' + (big.length - 4) + ' more'));
     box.onclick = function () { box.remove(); };
     document.body.appendChild(box); setTimeout(function () { box.classList.add('out'); setTimeout(function () { box.remove(); }, 400); }, 4200);
@@ -769,22 +768,22 @@
       btn('Next →', 'btn ghost', function () { go('#/planner/' + D.addDays(date, 1)); }),
       btn('Week', 'btn ghost', function () { go('#/week/' + date); }),
       btn('Month', 'btn ghost', function () { go('#/month/' + date.slice(0, 7)); }),
-      btn('\u25B6 Next available', 'btn', nextAvailable)
+      btn('Next available', 'btn', nextAvailable)
     ]);
     main.appendChild(paceBar());
     if (date === D.today() && RV.previousDayMode()) main.appendChild(yesterdayBar());
     var overdue = RV.categories(date).overdue.length;
     kpis([
-      { icon: '🎯', label: 'Daily target', value: day.target, color: '#6c5ce7' },
-      { icon: '\u2705', label: 'Completed this day', value: day.done, color: '#00b894' },
-      { icon: '⏳', label: 'Remaining today', value: Math.max(0, day.target - day.done), color: '#e17055' },
-      { icon: '📈', label: 'Achievement', value: day.pct == null ? '—' : pct(day.pct), color: '#0984e3' }
+      { icon: '', label: 'Daily target', value: day.target, color: '#6c5ce7' },
+      { icon: '', label: 'Completed this day', value: day.done, color: '#00b894' },
+      { icon: '', label: 'Remaining today', value: Math.max(0, day.target - day.done), color: '#e17055' },
+      { icon: '', label: 'Achievement', value: day.pct == null ? '—' : pct(day.pct), color: '#0984e3' }
     ]);
     kpis([
-      { icon: '⏱', label: 'Planned minutes', value: day.plannedMinutes || 0, color: '#6c5ce7' },
-      { icon: '⌛', label: 'Actual minutes', value: day.actualMinutes, color: '#00b894' },
-      { icon: '🔁', label: 'Revisions due', value: day.revisionsDue, color: '#fdcb6e' },
-      { icon: '⚠', label: 'Overdue', value: overdue, color: '#d63031' }
+      { icon: '', label: 'Planned minutes', value: day.plannedMinutes || 0, color: '#6c5ce7' },
+      { icon: '', label: 'Actual minutes', value: day.actualMinutes, color: '#00b894' },
+      { icon: '', label: 'Revisions due', value: day.revisionsDue, color: '#fdcb6e' },
+      { icon: '', label: 'Overdue', value: overdue, color: '#d63031' }
     ]);
     if (day.type === 'review' && !day.sessions.length && date > today) main.appendChild(el('div', 'banner', 'Weekly review day: pending questions from the week, revisions and weak questions. No new questions.'));
     if (!day.sessions.length) {
@@ -793,7 +792,7 @@
     // today's sessions all done: offer to keep going
     var openToday = day.sessions.some(function (x) { return x.s.id && x.s.session_type !== 'revision' && x.stats.pending > 0 && (x.stats.status === 'upcoming' || x.stats.status === 'in_progress'); });
     if (date === today && day.sessions.length && !openToday && AN.counts().remaining > 0) {
-      var ah = el('div', 'ahead'); add(ah, el('div', '', '\uD83C\uDF89 Today\u2019s sessions are done. Have more time?'), btn('Continue with next available sessions \u2192', 'btn', nextAvailable)); main.appendChild(ah);
+      var ah = el('div', 'ahead'); add(ah, el('div', '', 'Today\u2019s sessions are done. Have more time?'), btn('Continue with next available sessions \u2192', 'btn', nextAvailable)); main.appendChild(ah);
     }
     // a future day that is still a projection can be started now
     if (date > today && day.sessions.some(function (x) { return x.projected; }) && day.target > 0) {
@@ -846,7 +845,7 @@
     if (!x.projected && s.session_type === 'revision' && date === D.today()) {
       var nowDue = RV.due().length;
       c.appendChild(el('div', 'muted small', nowDue ? nowDue + ' revision' + (nowDue === 1 ? '' : 's') + ' due now (this session updates automatically).' : (st.total ? '' : 'No revisions due yet. ') + 'Revisions you practise today are scheduled for the coming days.'));
-      if (nowDue) { var rb = el('div', 'sc-acts'); rb.appendChild(btn('▶ Start daily revision', 'btn', function () { revSkip = {}; go('#/revise'); })); c.appendChild(rb); }
+      if (nowDue) { var rb = el('div', 'sc-acts'); rb.appendChild(btn('Start daily revision', 'btn', function () { revSkip = {}; go('#/revise'); })); c.appendChild(rb); }
     }
     var rows = x.projected ? [] : DP.questionsOf(s.id);
     ids.forEach(function (id, k) { var r = rows[k], extra = r ? (r.completion_status === 'completed' ? '✓ done' : r.completion_status === 'carried_forward' ? 'carried forward' : 'pending') : 'planned'; ql.appendChild(qRow(id, extra, x.projected ? null : function () { go('#/session/' + s.id + '/' + k); })); });
@@ -878,10 +877,10 @@
       btn('Month', 'btn ghost', function () { go('#/month/' + start.slice(0, 7)); })
     ]);
     kpis([
-      { icon: '🎯', label: 'Planned new questions', value: wk.planned, color: '#6c5ce7' },
-      { icon: '✅', label: 'Completed', value: wk.completed, color: '#00b894' },
-      { icon: '📈', label: 'Consistency', value: wk.consistency == null ? '—' : Math.round(wk.consistency) + '%', color: '#0984e3' },
-      { icon: '⚠', label: 'Missed sessions', value: wk.missed, color: '#d63031' }
+      { icon: '', label: 'Planned new questions', value: wk.planned, color: '#6c5ce7' },
+      { icon: '', label: 'Completed', value: wk.completed, color: '#00b894' },
+      { icon: '', label: 'Consistency', value: wk.consistency == null ? '—' : Math.round(wk.consistency) + '%', color: '#0984e3' },
+      { icon: '', label: 'Missed sessions', value: wk.missed, color: '#d63031' }
     ]);
     var g = el('div', 'weekgrid');
     wk.days.forEach(function (d) {
@@ -954,7 +953,7 @@
     var primary = el('div', 'tb-acts');
     if (revDue) primary.appendChild(btn('↻ Complete revision', 'btn', function () { practise(id, { type: 'revision' }).then(after); }));
     else primary.appendChild(btn(done ? '✓ Record practice' : '✓ Mark as Practised', 'btn', function () { practise(id).then(after); }));
-    if (p.status !== 'CONFIDENT') primary.appendChild(btn('⭐ Confident', 'btn ghost', function () { PR.markConfident(id, { duration: minutesOpen() }).then(function () { toast('Marked as Confident'); after(); }); }));
+    if (p.status !== 'CONFIDENT') primary.appendChild(btn('Confident', 'btn ghost', function () { PR.markConfident(id, { duration: minutesOpen() }).then(function () { toast('Marked as Confident'); after(); }); }));
     var tog = btn(open ? 'Hide details ▴' : 'Details ▾', 'tb-toggle', function () {
       open = !open; tc.classList.toggle('open', open); tog.textContent = open ? 'Hide details ▴' : 'Details ▾'; tog.setAttribute('aria-expanded', open);
       try { localStorage.setItem('prep-tracker-open', open ? '1' : '0'); } catch (e) { /* ignore */ }
@@ -1024,11 +1023,11 @@
   function inShort(qq) {
     var ins = window.INSHORT && window.INSHORT[qq.id], w = el('div'); if (!ins) return w;
     var g = el('div', 'ins-grid');
-    [['What', 'ins-what', '💡'], ['Why', 'ins-why', '🎯'], ['Pros', 'ins-pros', '👍'], ['Cons', 'ins-cons', '⚠️']].forEach(function (x, i) {
-      var c = el('div', 'ins-card ' + x[1]); add(c, el('div', 'ins-label', x[2] + ' ' + x[0]), el('div', 'ins-text', ins[i])); g.appendChild(c);
+    [['What', 'ins-what'], ['Why', 'ins-why'], ['Pros', 'ins-pros'], ['Cons', 'ins-cons']].forEach(function (x, i) {
+      var c = el('div', 'ins-card ' + x[1]); add(c, el('div', 'ins-label', x[0]), el('div', 'ins-text', ins[i])); g.appendChild(c);
     });
     w.appendChild(g);
-    if (ins[4]) { var r = el('div', 'ins-remember'); add(r, el('span', 'ins-label', '🧠 Remember'), el('span', 'ins-text', ins[4])); w.appendChild(r); }
+    if (ins[4]) { var r = el('div', 'ins-remember'); add(r, el('span', 'ins-label', 'Remember'), el('span', 'ins-text', ins[4])); w.appendChild(r); }
     return w;
   }
   function renderSession(sid, i) {
@@ -1043,9 +1042,9 @@
   var listTerm = '', listStatus = 'any', listDiff = 'any', listFor = '';
   var LIST_SUB = { all: 'Every question across the three topics.', practised: 'Questions you have practised, including confident ones.', confident: 'Questions you can explain independently.', remaining: 'Not started and Learning questions still to cover.' };
   var LIST_EMPTY = {
-    practised: ['✅', 'Nothing practised yet', 'Start today’s first session. Each question you record shows up here.'],
-    confident: ['⭐', 'No confident questions yet', 'After practising, mark a question Confident when you can explain it on your own.'],
-    remaining: ['🎉', 'All questions covered', 'Every question is practised. Keep up with your revisions.']
+    practised: ['', 'Nothing practised yet', 'Start today’s first session. Each question you record shows up here.'],
+    confident: ['', 'No confident questions yet', 'After practising, mark a question Confident when you can explain it on your own.'],
+    remaining: ['', 'All questions covered', 'Every question is practised. Keep up with your revisions.']
   };
   function renderQList(kind) {
     var items = AN.list(kind), last = 'list:' + kind;
@@ -1105,7 +1104,7 @@
         if (!items.length && e) {
           add(es, el('div', 'ei', e[0]), el('h3', '', e[1]), el('p', 'muted', e[2]));
           if (kind !== 'remaining') es.appendChild(btn('Open Day Planner', 'btn', function () { go('#/planner'); }));
-        } else { add(es, el('div', 'ei', '🔍'), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); diffBtns.any.click(); })); }
+        } else { add(es, el('div', 'ei', ''), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); diffBtns.any.click(); })); }
         box.appendChild(es); return;
       }
       P.TOPICS.forEach(function (tp) {
@@ -1123,12 +1122,12 @@
   var revTab = 'dueToday';
   function renderRevisions() {
     var c = RV.categories(), comp = RV.compliance(), due = RV.due();
-    header('Progress management', 'Revision tracker', due.length ? [btn('▶ Start daily revision (' + due.length + ')', 'btn', function () { revSkip = {}; go('#/revise'); })] : null);
+    header('Progress management', 'Revision tracker', due.length ? [btn('Start daily revision (' + due.length + ')', 'btn', function () { revSkip = {}; go('#/revise'); })] : null);
     kpis([
-      { icon: '📅', label: 'Due today', value: c.dueToday.length, color: '#0984e3', onclick: function () { revTab = 'dueToday'; route(); } },
-      { icon: '⚠', label: 'Overdue', value: c.overdue.length, color: '#d63031', onclick: function () { revTab = 'overdue'; route(); } },
-      { icon: '🔜', label: 'Upcoming', value: c.upcoming.length, color: '#6c5ce7', onclick: function () { revTab = 'upcoming'; route(); } },
-      { icon: '✅', label: comp.pct == null ? 'Completed' : 'Completed · ' + Math.round(comp.pct) + '% on time', value: c.completed.length, color: '#00b894', onclick: function () { revTab = 'completed'; route(); } }
+      { icon: '', label: 'Due today', value: c.dueToday.length, color: '#0984e3', onclick: function () { revTab = 'dueToday'; route(); } },
+      { icon: '', label: 'Overdue', value: c.overdue.length, color: '#d63031', onclick: function () { revTab = 'overdue'; route(); } },
+      { icon: '', label: 'Upcoming', value: c.upcoming.length, color: '#6c5ce7', onclick: function () { revTab = 'upcoming'; route(); } },
+      { icon: '', label: comp.pct == null ? 'Completed' : 'Completed · ' + Math.round(comp.pct) + '% on time', value: c.completed.length, color: '#00b894', onclick: function () { revTab = 'completed'; route(); } }
     ]);
     if (LS.available()) {
       var t = LS.revisionToday(), rs = LS.revisionStreak(), tr = LS.topicRevision(), pc = card('Today’s revision progress', t.completed + ' of ' + t.total + ' done');
@@ -1166,10 +1165,10 @@
     var all = H.all();
     var today = D.today(), wk = D.weekStart(today);
     kpis([
-      { icon: '📝', label: 'Total attempts', value: all.length, color: '#6c5ce7' },
-      { icon: '📅', label: 'Today', value: H.onDate(today).length, color: '#0984e3' },
-      { icon: '📆', label: 'This week', value: all.filter(function (h) { return h.practice_date >= wk; }).length, color: '#00b894' },
-      { icon: '🔁', label: 'Revision attempts', value: all.filter(function (h) { return h.practice_type === 'revision'; }).length, color: '#fdcb6e' }
+      { icon: '', label: 'Total attempts', value: all.length, color: '#6c5ce7' },
+      { icon: '', label: 'Today', value: H.onDate(today).length, color: '#0984e3' },
+      { icon: '', label: 'This week', value: all.filter(function (h) { return h.practice_date >= wk; }).length, color: '#00b894' },
+      { icon: '', label: 'Revision attempts', value: all.filter(function (h) { return h.practice_type === 'revision'; }).length, color: '#fdcb6e' }
     ]);
     var ac = card('Daily activity', 'Last 30 days'); ac.appendChild(activityChart(30)); main.appendChild(ac);
     var f = el('div', 'filters'), s1 = el('select', 'search'), s2 = el('select', 'search');
@@ -1193,10 +1192,10 @@
     var w = AN.weak();
     header('Progress management', 'Weak areas');
     kpis([
-      { icon: '📉', label: 'Confidence 1–2', value: w.lowConfidence.length, color: '#d63031' },
-      { icon: '🔄', label: 'Many attempts, low confidence', value: w.frequentLow.length, color: '#e17055' },
-      { icon: '⚠', label: 'Overdue revisions', value: w.overdue.length, color: '#fdcb6e' },
-      { icon: '🔁', label: 'Repeatedly revised', value: w.repeated.length, color: '#6c5ce7' }
+      { icon: '', label: 'Confidence 1–2', value: w.lowConfidence.length, color: '#d63031' },
+      { icon: '', label: 'Many attempts, low confidence', value: w.frequentLow.length, color: '#e17055' },
+      { icon: '', label: 'Overdue revisions', value: w.overdue.length, color: '#fdcb6e' },
+      { icon: '', label: 'Repeatedly revised', value: w.repeated.length, color: '#6c5ce7' }
     ]);
     var g = el('div', 'dgrid');
     [['Low confidence (1–2)', w.lowConfidence, 'Rated 1 or 2 on the last attempt.'], ['Frequently attempted, still low', w.frequentLow, '3+ attempts and confidence 3 or less.'], ['Overdue revisions', w.overdue, 'Revision date has passed.'], ['Repeatedly requiring revision', w.repeated, '3+ revisions and confidence 3 or less.']].forEach(function (x) {
@@ -1214,16 +1213,16 @@
     header('Progress management', 'Analytics');
     main.appendChild(el('h3', 'sec', 'A. Overall preparation'));
     kpis([
-      { icon: '📚', label: 'Total', value: c.total, color: '#6c5ce7', onclick: function () { go('#/list/all'); } },
-      { icon: '✅', label: 'Practised', value: c.practised, color: '#00b894', onclick: function () { go('#/list/practised'); } },
-      { icon: '⭐', label: 'Confident', value: c.confident, color: '#fdcb6e', onclick: function () { go('#/list/confident'); } },
-      { icon: '⏳', label: 'Remaining', value: c.remaining, color: '#e17055', onclick: function () { go('#/list/remaining'); } }
+      { icon: '', label: 'Total', value: c.total, color: '#6c5ce7', onclick: function () { go('#/list/all'); } },
+      { icon: '', label: 'Practised', value: c.practised, color: '#00b894', onclick: function () { go('#/list/practised'); } },
+      { icon: '', label: 'Confident', value: c.confident, color: '#fdcb6e', onclick: function () { go('#/list/confident'); } },
+      { icon: '', label: 'Remaining', value: c.remaining, color: '#e17055', onclick: function () { go('#/list/remaining'); } }
     ]);
     kpis([
-      { icon: '⚪', label: 'Not started', value: c.NOT_STARTED, color: '#b2bec3' },
-      { icon: '🔵', label: 'Learning', value: c.LEARNING, color: '#0984e3' },
-      { icon: '🟢', label: 'Practised (not yet confident)', value: c.PRACTISED, color: '#00b894' },
-      { icon: '🧮', label: 'Unique covered · remaining', value: c.practised + ' · ' + c.remaining, color: '#6c5ce7' }
+      { icon: '', label: 'Not started', value: c.NOT_STARTED, color: '#b2bec3' },
+      { icon: '', label: 'Learning', value: c.LEARNING, color: '#0984e3' },
+      { icon: '', label: 'Practised (not yet confident)', value: c.PRACTISED, color: '#00b894' },
+      { icon: '', label: 'Unique covered · remaining', value: c.practised + ' · ' + c.remaining, color: '#6c5ce7' }
     ]);
     var g0 = el('div', 'dgrid'), cv = card('Coverage', '(practised + confident) / ' + c.total), ms = card('Mastery', 'confident / ' + c.total);
     var r1 = el('div', 'ov'); add(r1, ring(c.coverage, pct(Math.round(c.coverage * 100) / 100), 'coverage')); cv.appendChild(r1);
@@ -1246,34 +1245,34 @@
 
     main.appendChild(el('h3', 'sec', 'C. Today'));
     kpis([
-      { icon: '🎯', label: 'Daily target', value: day.target, color: '#6c5ce7' },
-      { icon: '✅', label: 'Completed', value: day.done + ' (' + (day.pct == null ? '—' : pct(Math.round(day.pct * 100) / 100)) + ')', color: '#00b894' },
-      { icon: '⏳', label: 'Pending', value: Math.max(0, day.target - day.done), color: '#e17055' },
-      { icon: '⏱', label: 'Minutes planned / actual', value: (day.plannedMinutes || 0) + ' / ' + day.actualMinutes, color: '#0984e3' }
+      { icon: '', label: 'Daily target', value: day.target, color: '#6c5ce7' },
+      { icon: '', label: 'Completed', value: day.done + ' (' + (day.pct == null ? '—' : pct(Math.round(day.pct * 100) / 100)) + ')', color: '#00b894' },
+      { icon: '', label: 'Pending', value: Math.max(0, day.target - day.done), color: '#e17055' },
+      { icon: '', label: 'Minutes planned / actual', value: (day.plannedMinutes || 0) + ' / ' + day.actualMinutes, color: '#0984e3' }
     ]);
 
     main.appendChild(el('h3', 'sec', 'D. This week'));
     var wc = card('Daily completion', 'Week of ' + fmt(wk.start)); wc.appendChild(weekBars(wk)); main.appendChild(wc);
     kpis([
-      { icon: '🎯', label: 'Planned / completed', value: wk.planned + ' / ' + wk.completed, color: '#6c5ce7' },
-      { icon: '📈', label: 'Consistency (' + wk.hitDays + '/' + wk.scheduledDays + ' days)', value: wk.consistency == null ? '—' : Math.round(wk.consistency) + '%', color: '#0984e3' },
-      { icon: '📝', label: 'Attempts · revisions', value: wk.attempts + ' · ' + wk.revisions, color: '#00b894' },
-      { icon: '⚠', label: 'Missed sessions', value: wk.missed, color: '#d63031' }
+      { icon: '', label: 'Planned / completed', value: wk.planned + ' / ' + wk.completed, color: '#6c5ce7' },
+      { icon: '', label: 'Consistency (' + wk.hitDays + '/' + wk.scheduledDays + ' days)', value: wk.consistency == null ? '—' : Math.round(wk.consistency) + '%', color: '#0984e3' },
+      { icon: '', label: 'Attempts · revisions', value: wk.attempts + ' · ' + wk.revisions, color: '#00b894' },
+      { icon: '', label: 'Missed sessions', value: wk.missed, color: '#d63031' }
     ]);
 
     var sr = AN.sessionReport();
     kpis([
-      { icon: '\uD83D\uDCC5', label: 'Sessions scheduled \u00b7 pending', value: sr.scheduled + ' \u00b7 ' + sr.pending, color: '#6c5ce7' },
-      { icon: '\u2705', label: 'Completed (early \u00b7 on time \u00b7 late)', value: sr.completed + ' (' + sr.early + ' \u00b7 ' + sr.on_time + ' \u00b7 ' + sr.late + ')', color: '#00b894' },
-      { icon: '\u26A0', label: 'Missed \u00b7 rescheduled', value: sr.missed + ' \u00b7 ' + sr.rescheduled, color: '#d63031' },
-      { icon: '\uD83D\uDCC8', label: 'Questions completed today (actual)', value: DP.day(D.today()).done, color: '#0984e3' }
+      { icon: '', label: 'Sessions scheduled \u00b7 pending', value: sr.scheduled + ' \u00b7 ' + sr.pending, color: '#6c5ce7' },
+      { icon: '', label: 'Completed (early \u00b7 on time \u00b7 late)', value: sr.completed + ' (' + sr.early + ' \u00b7 ' + sr.on_time + ' \u00b7 ' + sr.late + ')', color: '#00b894' },
+      { icon: '', label: 'Missed \u00b7 rescheduled', value: sr.missed + ' \u00b7 ' + sr.rescheduled, color: '#d63031' },
+      { icon: '', label: 'Questions completed today (actual)', value: DP.day(D.today()).done, color: '#0984e3' }
     ]);
     main.appendChild(el('h3', 'sec', 'E. Revisions'));
     kpis([
-      { icon: '📅', label: 'Due today', value: rc.dueToday.length, color: '#0984e3', onclick: function () { go('#/revisions'); } },
-      { icon: '⚠', label: 'Overdue', value: rc.overdue.length, color: '#d63031', onclick: function () { go('#/revisions'); } },
-      { icon: '✅', label: 'Completed', value: rc.completed.length, color: '#00b894' },
-      { icon: '📈', label: 'Compliance', value: comp.pct == null ? '—' : pct(Math.round(comp.pct * 100) / 100), color: '#6c5ce7' }
+      { icon: '', label: 'Due today', value: rc.dueToday.length, color: '#0984e3', onclick: function () { go('#/revisions'); } },
+      { icon: '', label: 'Overdue', value: rc.overdue.length, color: '#d63031', onclick: function () { go('#/revisions'); } },
+      { icon: '', label: 'Completed', value: rc.completed.length, color: '#00b894' },
+      { icon: '', label: 'Compliance', value: comp.pct == null ? '—' : pct(Math.round(comp.pct * 100) / 100), color: '#6c5ce7' }
     ]);
 
     main.appendChild(el('h3', 'sec', 'F. Weak areas'));
@@ -1299,7 +1298,7 @@
     t.innerHTML = '<tr><th>Date</th><th>Planned (new)</th><th>Revision</th><th>Random challenge</th><th>Total</th><th>New unique</th><th>Sessions</th><th>Target</th><th>XP</th><th>Study min</th><th>Streak</th></tr>';
     rows.forEach(function (r) {
       var tr = el('tr'); tr.tabIndex = 0;
-      tr.innerHTML = '<td>' + esc(fmt(r.date)) + '</td><td>' + r.planned + '</td><td>' + r.revision + '</td><td>' + r.challenge + '</td><td><b>' + r.total + '</b></td><td>' + r.newUnique + '</td><td>' + r.sessions + '</td><td>' + (r.achievement == null ? '—' : Math.round(r.achievement) + '%') + '</td><td>' + r.xp + '</td><td>' + r.minutes + '</td><td>' + (r.streak ? '🔥' : '') + '</td>';
+      tr.innerHTML = '<td>' + esc(fmt(r.date)) + '</td><td>' + r.planned + '</td><td>' + r.revision + '</td><td>' + r.challenge + '</td><td><b>' + r.total + '</b></td><td>' + r.newUnique + '</td><td>' + r.sessions + '</td><td>' + (r.achievement == null ? '—' : Math.round(r.achievement) + '%') + '</td><td>' + r.xp + '</td><td>' + r.minutes + '</td><td>' + (r.streak ? '' : '') + '</td>';
       tr.onclick = function () { go('#/day/' + r.date); }; tr.onkeydown = function (e) { if (e.key === 'Enter') go('#/day/' + r.date); };
       t.appendChild(tr);
     });
@@ -1357,8 +1356,8 @@
     var rc = card('Reminders');
     rc.appendChild(el('p', 'muted', 'Browser notifications when a session starts, a daily summary of due revisions, and reminders for rescheduled days. They arrive while this site is open in a tab (it can be in the background).'));
     if (!Reminders.supported()) rc.appendChild(el('p', '', 'This browser does not support notifications.'));
-    else if (Reminders.on()) { rc.appendChild(el('p', 'good-line', '✅ Reminders are on.')); rc.appendChild(btn('Turn off reminders', 'btn ghost', function () { Reminders.disable(); route(); })); }
-    else rc.appendChild(btn('🔔 Turn on reminders', 'btn', function () { Reminders.enable().then(route); }));
+    else if (Reminders.on()) { rc.appendChild(el('p', 'good-line', 'Reminders are on.')); rc.appendChild(btn('Turn off reminders', 'btn ghost', function () { Reminders.disable(); route(); })); }
+    else rc.appendChild(btn('Turn on reminders', 'btn', function () { Reminders.enable().then(route); }));
     main.appendChild(rc);
     var acc = card('Account & data');
     if (S.backend.mode === 'supabase') {

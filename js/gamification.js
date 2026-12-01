@@ -14,21 +14,21 @@
     cycle: 'main'
   };
   var ACH = [
-    ['first_question', '🌱', 'First Question Completed', 'Practise your first question.', function (s) { return s.covered >= 1; }],
-    ['q10', '🔟', '10 Questions Completed', 'Cover 10 unique questions.', function (s) { return s.covered >= 10; }],
-    ['q50', '🚀', '50 Questions Completed', 'Cover 50 unique questions.', function (s) { return s.covered >= 50; }],
-    ['q100', '💯', '100 Questions Completed', 'Cover 100 unique questions.', function (s) { return s.covered >= 100; }],
-    ['js_milestone', '🟧', 'JavaScript Milestone', 'Cover 50 of 100 JavaScript questions.', function (s) { return s.topic.js >= 50; }],
-    ['ts_milestone', '🟦', 'TypeScript Milestone', 'Cover 28 of 55 TypeScript questions.', function (s) { return s.topic.ts >= 28; }],
-    ['ng_milestone', '🟪', 'Angular Milestone', 'Cover 60 of 120 Angular questions.', function (s) { return s.topic.ng >= 60; }],
-    ['first_revision', '🔁', 'First Revision Completed', 'Complete your first revision.', function (s) { return s.revisions >= 1; }],
-    ['streak7', '🔥', '7-Day Streak', 'Learn 7 days in a row.', function (s) { return s.longest >= 7; }],
-    ['streak15', '⚡', '15-Day Streak', 'Learn 15 days in a row.', function (s) { return s.longest >= 15; }],
-    ['streak30', '🏆', '30-Day Streak', 'Learn 30 days in a row.', function (s) { return s.longest >= 30; }],
-    ['first_challenge', '🎲', 'First Random Challenge', 'Finish a daily random challenge.', function (s) { return s.challenges >= 1; }],
-    ['challenges10', '🎯', '10 Random Challenges', 'Finish 10 daily random challenges.', function (s) { return s.challenges >= 10; }],
-    ['all_covered', '🎓', 'All Questions Covered', 'Cover all 275 questions.', function (s) { return s.covered >= s.total; }],
-    ['all_confident', '👑', 'All Questions Confident', 'Mark all 275 questions Confident.', function (s) { return s.confident >= s.total; }]
+    ['first_question', '1', 'First Question Completed', 'Practise your first question.', function (s) { return s.covered >= 1; }],
+    ['q10', '10', '10 Questions Completed', 'Cover 10 unique questions.', function (s) { return s.covered >= 10; }],
+    ['q50', '50', '50 Questions Completed', 'Cover 50 unique questions.', function (s) { return s.covered >= 50; }],
+    ['q100', '100', '100 Questions Completed', 'Cover 100 unique questions.', function (s) { return s.covered >= 100; }],
+    ['js_milestone', 'JS', 'JavaScript Milestone', 'Cover 50 of 100 JavaScript questions.', function (s) { return s.topic.js >= 50; }],
+    ['ts_milestone', 'TS', 'TypeScript Milestone', 'Cover 28 of 55 TypeScript questions.', function (s) { return s.topic.ts >= 28; }],
+    ['ng_milestone', 'NG', 'Angular Milestone', 'Cover 60 of 120 Angular questions.', function (s) { return s.topic.ng >= 60; }],
+    ['first_revision', 'R1', 'First Revision Completed', 'Complete your first revision.', function (s) { return s.revisions >= 1; }],
+    ['streak7', '7d', '7-Day Streak', 'Learn 7 days in a row.', function (s) { return s.longest >= 7; }],
+    ['streak15', '15d', '15-Day Streak', 'Learn 15 days in a row.', function (s) { return s.longest >= 15; }],
+    ['streak30', '30d', '30-Day Streak', 'Learn 30 days in a row.', function (s) { return s.longest >= 30; }],
+    ['first_challenge', 'C1', 'First Random Challenge', 'Finish a daily random challenge.', function (s) { return s.challenges >= 1; }],
+    ['challenges10', 'C10', '10 Random Challenges', 'Finish 10 daily random challenges.', function (s) { return s.challenges >= 10; }],
+    ['all_covered', '275', 'All Questions Covered', 'Cover all 275 questions.', function (s) { return s.covered >= s.total; }],
+    ['all_confident', 'Max', 'All Questions Confident', 'Mark all 275 questions Confident.', function (s) { return s.confident >= s.total; }]
   ];
 
   var L = S.Learn = { CONFIG: CONFIG, ACHIEVEMENTS: ACH };
@@ -250,7 +250,7 @@
     date = date || D.today();
     var st = S.data.settings, tg = P.targets(st), n = L.newByTopic(date), out = [];
     var studyDay = P.dayType(st, date) === 'study';
-    TOPICS.forEach(function (t) { if (tg[t] > 0 && studyDay) out.push({ id: t, icon: { js: '🟧', ts: '🟦', ng: '🟪' }[t], text: 'Complete ' + tg[t] + ' ' + S.TOPIC_META[t].name + ' questions', done: n[t], target: tg[t], ok: n[t] >= tg[t], href: '#/planner' }); });
+    TOPICS.forEach(function (t) { if (tg[t] > 0 && studyDay) out.push({ id: t, icon: t, text: 'Complete ' + tg[t] + ' ' + S.TOPIC_META[t].name + ' questions', done: n[t], target: tg[t], ok: n[t] >= tg[t], href: '#/planner' }); });
     var r = L.revisionToday(date);
     // Explain what revision is and what is (or is not) in it today
     var up = RV.categories(date).upcoming, sub;
@@ -260,10 +260,10 @@
       sub = 'Nothing due today. Next: ' + cnt + ' question' + (cnt === 1 ? '' : 's') + ' on ' + D.parse(nd).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ' (' + up.length + ' scheduled in total).';
     } else sub = RV.previousDayMode() ? 'Nothing to revise yet. Everything you cover today comes back here tomorrow for one revision.' : 'Nothing to revise yet. Each question you practise comes back here 1–15 days later, sooner when your confidence is low.';
     if (r.total && r.pending && RV.previousDayMode()) sub = r.pending + ' question' + (r.pending === 1 ? '' : 's') + ' from your previous study day' + (r.pending === 1 ? '' : 's') + ' to revise once. Tap to start.';
-    out.push({ id: 'rev', icon: '🔁', text: r.total ? 'Revise ' + r.total + ' previously practised question' + (r.total === 1 ? '' : 's') : 'Revision: nothing due today', sub: sub,
+    out.push({ id: 'rev', icon: 'rev', text: r.total ? 'Revise ' + r.total + ' previously practised question' + (r.total === 1 ? '' : 's') : 'Revision: nothing due today', sub: sub,
       done: r.completed, target: r.total, ok: r.total > 0 && r.pending === 0, href: r.total ? '#/revise' : '#/revisions', none: !r.total });
     var c = L.challengeOn(date), cs = L.challengeStats(c);
-    out.push({ id: 'ch', icon: '🎲', text: 'Complete the 5-question random challenge', done: cs ? cs.done : 0, target: cs ? cs.total : CONFIG.challenge.size, ok: !!(c && c.status === 'completed'), href: '#/challenge' });
+    out.push({ id: 'ch', icon: 'ch', text: 'Complete the 5-question random challenge', done: cs ? cs.done : 0, target: cs ? cs.total : CONFIG.challenge.size, ok: !!(c && c.status === 'completed'), href: '#/challenge' });
     return out;
   };
   /* Revisions for today: still due (incl. overdue/missed) + completed today. */
