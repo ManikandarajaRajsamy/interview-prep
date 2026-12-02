@@ -678,21 +678,38 @@
     nav.classList.add('hidden');
   }
 
-  // ---------- live status: after every recorded question, how many are left and the finish date ----------
+  // ---------- live progress ring: always visible, bottom right, on every screen ----------
+  var ringOpen = false;
+  function liveRing(pulse) {
+    var box = document.querySelector('.livering');
+    if (!S.data || document.body.classList.contains('auth')) { if (box) box.remove(); return; }
+    if (!box) {
+      box = el('div', 'livering');
+      var b = el('button', 'lr-btn'); b.type = 'button'; b.setAttribute('aria-label', 'Overall progress');
+      b.onclick = function () { ringOpen = !ringOpen; liveRing(); };
+      box.appendChild(b); box.appendChild(el('div', 'lr-pop')); document.body.appendChild(box);
+    }
+    var c = AN.counts(), p = AN.pace(), btn1 = box.querySelector('.lr-btn'), pop = box.querySelector('.lr-pop');
+    btn1.style.setProperty('--v', c.coverage);
+    btn1.innerHTML = ''; var inner = el('span', 'lr-in'); add(inner, el('b', '', String(c.remaining)), el('small', '', c.remaining ? 'left' : 'done')); btn1.appendChild(inner);
+    btn1.title = c.remaining + ' questions left · ' + c.practised + ' / ' + c.total + ' completed';
+    pop.innerHTML = '';
+    add(pop, el('b', '', c.practised + ' / ' + c.total + ' completed (' + Math.round(c.coverage) + '%)'),
+      el('span', '', c.remaining ? c.remaining + ' questions left' : 'All questions covered'),
+      c.remaining && p.paceFinish ? el('span', '', 'At your pace: done by ' + fmt(p.paceFinish)) : null,
+      c.remaining && p.planFinish ? el('span', '', 'Plan finish: ' + fmt(p.planFinish)) : null,
+      c.remaining && p.diff != null ? el('span', 'lr-' + (p.diff >= 0 ? 'ok' : 'late'), p.diff > 0 ? p.diff + ' days ahead of plan' : p.diff < 0 ? (-p.diff) + ' days behind · ' + p.neededPerDay + '/day to catch up' : 'On plan') : null);
+    var lk = el('a', 'linkbtn', 'See remaining questions'); lk.href = '#/list/remaining'; lk.onclick = function () { ringOpen = false; }; pop.appendChild(lk);
+    box.classList.toggle('open', ringOpen);
+    box.classList.toggle('above-nav', !nav.classList.contains('hidden'));
+    if (pulse) { box.classList.remove('pulse'); void box.offsetWidth; box.classList.add('pulse'); }
+  }
+  document.addEventListener('click', function (e) { if (ringOpen && !e.target.closest('.livering')) { ringOpen = false; liveRing(); } });
   (function () {
     var orig = PR.record;
     PR.record = function () {
       var wasLeft = AN.counts().remaining;
-      return orig.apply(PR, arguments).then(function (r) {
-        var c = AN.counts(); if (c.remaining === wasLeft) return r;
-        var p = AN.pace(), box = document.querySelector('.livestat') || el('div', 'livestat');
-        box.innerHTML = ''; box.setAttribute('role', 'status');
-        add(box, el('b', '', c.remaining ? c.remaining + ' left' : 'All 275 covered'), el('span', '', c.practised + ' / ' + c.total + ' completed'),
-          c.remaining ? el('span', '', p.paceFinish ? 'Finish at your pace: ' + fmt(p.paceFinish) : p.planFinish ? 'Plan finish: ' + fmt(p.planFinish) : '') : null);
-        document.body.appendChild(box); box.classList.remove('out'); clearTimeout(box._h);
-        box._h = setTimeout(function () { box.classList.add('out'); }, 5000);
-        return r;
-      });
+      return orig.apply(PR, arguments).then(function (r) { liveRing(AN.counts().remaining !== wasLeft); return r; });
     };
   })();
 
@@ -1525,7 +1542,7 @@
       else if (r === 'settings') renderSettings();
       else { renderDashboard(); active = 'dashboard'; }
     } catch (e) { S.onError(e); main.appendChild(empty('This screen failed to load. Try refreshing.')); }
-    renderNav(active); renderList(cur); openPanel(false); updateProg();
+    renderNav(active); renderList(cur); openPanel(false); updateProg(); liveRing();
   }
   S.onAuthChange = function () { boot(); };
   /* Server data arrived in the background: redraw unless the user is typing or a dialog is open. */

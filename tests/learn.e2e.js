@@ -229,7 +229,11 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ✓ ' + m); };
   storage = {};
   w = boot('2026-11-30'); await settle(w); S = w.Services;
   await go(w, '#/q/js-1'); await S.Progress.record('js-1', 4, { duration: 1 });
-  ok(/1 left|274 left/.test(w.document.querySelector('.livestat') ? w.document.querySelector('.livestat').textContent : '') && /Finish|Plan finish/.test(w.document.querySelector('.livestat').textContent), 'live status appears after completing a question (left + finish date)');
+  const ring = () => w.document.querySelector('.livering');
+  ok(ring() && /274/.test(ring().querySelector('.lr-btn').textContent) && /left/i.test(ring().querySelector('.lr-btn').textContent), 'progress circle shows the remaining count, updated right after completing a question');
+  ok(/Plan finish/.test(ring().querySelector('.lr-pop').textContent) && /1 \/ 275 completed/.test(ring().querySelector('.lr-pop').textContent), 'tapping the circle shows completed count and finish date');
+  for (const h of ['#/', '#/planner', '#/revisions', '#/challenge', '#/analytics', '#/list/all']) { await go(w, h); assert.ok(ring() && /274/.test(ring().textContent), 'circle on ' + h); }
+  ok(true, 'progress circle is on every screen');
   await go(w, '#/list/practised'); ok(/Completed questions/.test(text(w)) && /1 of 275 completed/.test(text(w)) && /Completed Mon, (30 Nov|Nov 30)/.test(text(w).replace(/s+/g, ' ')), 'Completed screen: count and completion date per question');
   ok(w.document.querySelectorAll('.qrow').length === 1, 'Completed screen lists only completed questions');
   await go(w, '#/list/remaining'); ok(/274 remaining/.test(text(w)) && /Planned today/.test(text(w)) && /Planned /.test(text(w)), 'Remaining screen: count and planned day per question');
