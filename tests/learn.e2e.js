@@ -231,7 +231,10 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ✓ ' + m); };
   await go(w, '#/q/js-1'); await S.Progress.record('js-1', 4, { duration: 1 });
   const ring = () => w.document.querySelector('.livering');
   ok(ring() && /274/.test(ring().querySelector('.lr-btn').textContent) && /left/i.test(ring().querySelector('.lr-btn').textContent), 'progress circle shows the remaining count, updated right after completing a question');
-  ok(/Plan finish/.test(ring().querySelector('.lr-pop').textContent) && /1 \/ 275 completed/.test(ring().querySelector('.lr-pop').textContent), 'tapping the circle shows completed count and finish date');
+  ring().querySelector('.lr-btn').click(); await tick(); await tick();
+  ok(w.location.hash === '#/progress/remaining' && /Remaining questions/.test(text(w)) && /274/.test(text(w)), 'tapping the circle opens the Progress screen (Remaining tab)');
+  ok(w.document.querySelectorAll('.qrow').length === 274, 'Remaining tab lists the 274 pending questions');
+  await go(w, '#/progress/completed'); ok(/Completed questions/.test(text(w)) && w.document.querySelectorAll('.qrow').length === 1, 'Completed tab lists the 1 completed question');
   for (const h of ['#/', '#/planner', '#/revisions', '#/challenge', '#/analytics', '#/list/all']) { await go(w, h); assert.ok(ring() && /274/.test(ring().textContent), 'circle on ' + h); }
   ok(true, 'progress circle is on every screen');
   await go(w, '#/list/practised'); ok(/Completed questions/.test(text(w)) && /1 of 275 completed/.test(text(w)) && /Completed Mon, (30 Nov|Nov 30)/.test(text(w).replace(/s+/g, ' ')), 'Completed screen: count and completion date per question');

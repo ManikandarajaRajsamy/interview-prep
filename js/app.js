@@ -686,13 +686,13 @@
     if (!box) {
       box = el('div', 'livering');
       var b = el('button', 'lr-btn'); b.type = 'button'; b.setAttribute('aria-label', 'Overall progress');
-      b.onclick = function () { ringOpen = !ringOpen; liveRing(); };
+      b.onclick = function () { ringOpen = false; go('#/progress/' + (AN.counts().remaining ? 'remaining' : 'completed')); };
       box.appendChild(b); box.appendChild(el('div', 'lr-pop')); document.body.appendChild(box);
     }
     var c = AN.counts(), p = AN.pace(), btn1 = box.querySelector('.lr-btn'), pop = box.querySelector('.lr-pop');
     btn1.style.setProperty('--v', c.coverage);
     btn1.innerHTML = ''; var inner = el('span', 'lr-in'); add(inner, el('b', '', String(c.remaining)), el('small', '', c.remaining ? 'left' : 'done')); btn1.appendChild(inner);
-    btn1.title = c.remaining + ' questions left · ' + c.practised + ' / ' + c.total + ' completed';
+    btn1.title = c.remaining + ' left · ' + c.practised + ' / ' + c.total + ' completed' + (p.paceFinish && c.remaining ? ' · done by ' + fmt(p.paceFinish) : '') + ' · tap to see the questions';
     pop.innerHTML = '';
     add(pop, el('b', '', c.practised + ' / ' + c.total + ' completed (' + Math.round(c.coverage) + '%)'),
       el('span', '', c.remaining ? c.remaining + ' questions left' : 'All questions covered'),
@@ -1110,6 +1110,17 @@
     if (LS.available()) LS.challengeIds(today).forEach(function (id) { if (!m[id] && !PR.isDone(id)) m[id] = 'challenge'; });
     DP.projection().days.forEach(function (d) { if (d.alloc) P.TOPICS.forEach(function (t) { (d.alloc[t] || []).forEach(function (id) { if (!m[id]) m[id] = d.date; }); }); });
     return m;
+  }
+  /* Progress screen (opened from the circle): Completed and Remaining questions as two tabs. */
+  function renderProgress(tab) {
+    tab = tab === 'completed' ? 'completed' : 'remaining';
+    var c = AN.counts(), t = el('div', 'ptabs');
+    [['completed', 'Completed', c.practised, '#00b894'], ['remaining', 'Remaining', c.remaining, '#e17055']].forEach(function (x) {
+      var b = el('a', 'ptab' + (tab === x[0] ? ' on' : '')); b.href = '#/progress/' + x[0]; b.style.setProperty('--c', x[3]);
+      add(b, el('b', '', String(x[2])), el('span', '', x[1] + ' questions')); t.appendChild(b);
+    });
+    main.appendChild(t);
+    renderQList(tab === 'completed' ? 'practised' : 'remaining');
   }
   function renderQList(kind) {
     var items = AN.list(kind), last = 'list:' + kind;
@@ -1531,6 +1542,7 @@
       else if (r === 'session') { renderSession(parts[1], parts[2]); active = 'planner'; var rr = DP.questionsOf(parts[1])[+parts[2] || 0]; cur = rr && rr.question_id; }
       else if (r === 'q') { renderQuestion(parts[1]); cur = parts[1]; active = Q.get(parts[1]) ? Q.get(parts[1]).topic : null; }
       else if (r === 'list') { renderQList(parts[1] || 'all'); active = parts[1] || 'all'; }
+      else if (r === 'progress') { renderProgress(parts[1]); active = parts[1] === 'completed' ? 'practised' : 'remaining'; }
       else if (r === 'revisions') renderRevisions();
       else if (r === 'revise') { renderRevise(); active = 'revisions'; }
       else if (r === 'challenge') renderChallenge(parts[1]);
