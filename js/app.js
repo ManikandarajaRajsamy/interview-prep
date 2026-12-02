@@ -135,7 +135,7 @@
   // ---------- sidebar ----------
   var NAV = [
     ['Main', [['dashboard', 'Dashboard', '#/'], ['planner', 'Day Planner', '#/planner'], ['challenge', 'Daily Random Challenge', '#/challenge']]],
-    ['Question Tracker', [['all', 'All Questions', '#/list/all'], ['practised', 'Practised', '#/list/practised'], ['confident', 'Confident', '#/list/confident'], ['remaining', 'Remaining', '#/list/remaining']]],
+    ['Question Tracker', [['all', 'All Questions', '#/list/all'], ['practised', 'Completed', '#/list/practised'], ['confident', 'Confident', '#/list/confident'], ['remaining', 'Remaining', '#/list/remaining']]],
     ['Topics', [['js', 'JavaScript', '#/list/js'], ['ts', 'TypeScript', '#/list/ts'], ['ng', 'Angular', '#/list/ng']]],
     ['Progress Management', [['revisions', 'Revision Tracker', '#/revisions'], ['history', 'Practice History', '#/history'], ['weak', 'Weak Areas', '#/weak'], ['achievements', 'Achievements', '#/achievements'], ['analytics', 'Analytics', '#/analytics'], ['settings', 'Study Plan Settings', '#/settings']]]
   ];
@@ -678,6 +678,24 @@
     nav.classList.add('hidden');
   }
 
+  // ---------- live status: after every recorded question, how many are left and the finish date ----------
+  (function () {
+    var orig = PR.record;
+    PR.record = function () {
+      var wasLeft = AN.counts().remaining;
+      return orig.apply(PR, arguments).then(function (r) {
+        var c = AN.counts(); if (c.remaining === wasLeft) return r;
+        var p = AN.pace(), box = document.querySelector('.livestat') || el('div', 'livestat');
+        box.innerHTML = ''; box.setAttribute('role', 'status');
+        add(box, el('b', '', c.remaining ? c.remaining + ' left' : 'All 275 covered'), el('span', '', c.practised + ' / ' + c.total + ' completed'),
+          c.remaining ? el('span', '', p.paceFinish ? 'Finish at your pace: ' + fmt(p.paceFinish) : p.planFinish ? 'Plan finish: ' + fmt(p.planFinish) : '') : null);
+        document.body.appendChild(box); box.classList.remove('out'); clearTimeout(box._h);
+        box._h = setTimeout(function () { box.classList.add('out'); }, 5000);
+        return r;
+      });
+    };
+  })();
+
   // ---------- celebrations (once per event; achievements are stored, so never repeated) ----------
   S.onCelebrate = function (events) {
     var big = events.filter(function (e) { return e.kind !== 'xp'; }), xp = events.filter(function (e) { return e.kind === 'xp'; })[0];
@@ -1053,14 +1071,29 @@
   }
 
   // ---------- Question lists ----------
-  var LIST_TITLE = { all: 'All questions', practised: 'Practised questions', confident: 'Confident questions', remaining: 'Remaining questions', js: 'JavaScript', ts: 'TypeScript', ng: 'Angular' };
+  var LIST_TITLE = { all: 'All questions', practised: 'Completed questions', confident: 'Confident questions', remaining: 'Remaining questions', js: 'JavaScript', ts: 'TypeScript', ng: 'Angular' };
   var listTerm = '', listStatus = 'any', listDiff = 'any', listFor = '';
-  var LIST_SUB = { all: 'Every question across the three topics.', practised: 'Questions you have practised, including confident ones.', confident: 'Questions you can explain independently.', remaining: 'Not started and Learning questions still to cover.' };
+  var LIST_SUB = { all: 'Every question across the three topics.', practised: 'Every question you have covered, newest first, grouped by the day you completed it.', confident: 'Questions you can explain independently.', remaining: 'Questions still to cover, with the day each one is planned for.' };
   var LIST_EMPTY = {
     practised: ['', 'Nothing practised yet', 'Start today’s first session. Each question you record shows up here.'],
     confident: ['', 'No confident questions yet', 'After practising, mark a question Confident when you can explain it on your own.'],
     remaining: ['', 'All questions covered', 'Every question is practised. Keep up with your revisions.']
   };
+  /* First completion of a question: date and where it came from (plan or random challenge). */
+  function completedInfo(qid) {
+    var h = H.forQuestion(qid).filter(function (x) { return x.practice_type === 'new'; })[0];
+    var via = S.data.activity && S.data.activity.some(function (x) { return x.question_id === qid && x.activity_type === 'challenge' && x.new_coverage; }) ? 'challenge' : 'plan';
+    var p = PR.get(qid), date = h ? h.practice_date : (p.first_practised_at ? D.toStr(new Date(p.first_practised_at)) : null);
+    return { date: date, via: via };
+  }
+  /* When each remaining question is planned: today's sessions, today's challenge, then the projection. */
+  function plannedMap() {
+    var m = {}, today = D.today();
+    S.data.sessionQs.forEach(function (r) { var s = DP.session(r.session_id); if (s && s.session_type === 'new' && r.completion_status === 'pending' && s.session_date >= today && !m[r.question_id]) m[r.question_id] = s.session_date; });
+    if (LS.available()) LS.challengeIds(today).forEach(function (id) { if (!m[id] && !PR.isDone(id)) m[id] = 'challenge'; });
+    DP.projection().days.forEach(function (d) { if (d.alloc) P.TOPICS.forEach(function (t) { (d.alloc[t] || []).forEach(function (id) { if (!m[id]) m[id] = d.date; }); }); });
+    return m;
+  }
   function renderQList(kind) {
     var items = AN.list(kind), last = 'list:' + kind;
     if (listFor !== last) { listStatus = 'any'; listDiff = 'any'; listTerm = ''; listFor = last; }
@@ -1071,6 +1104,14 @@
     var srch = el('label', 'searchbox'); add(srch, el('span', 'si', '⌕'));
     var inp = el('input'); inp.type = 'search'; inp.placeholder = 'Search questions'; inp.value = listTerm; inp.setAttribute('aria-label', 'Search in this list');
     srch.appendChild(inp); head.appendChild(srch); main.appendChild(head);
+    var planned = kind === 'remaining' ? plannedMap() : null;
+    if (kind === 'practised' || kind === 'remaining') {
+      var cnt = AN.counts(), pc = AN.pace(), sum = el('div', 'listsum');
+      if (kind === 'practised') add(sum, el('b', '', cnt.practised + ' of ' + cnt.total + ' completed'), el('span', '', Math.round(cnt.coverage) + '% covered · ' + cnt.confident + ' confident' + (LS.available() && LS.challengeCovered() ? ' · ' + LS.challengeCovered() + ' via random challenge' : '')));
+      else add(sum, el('b', '', cnt.remaining + ' remaining'), el('span', '', pc.done ? 'All covered' : (pc.paceFinish ? 'At your pace: done by ' + fmtLong(pc.paceFinish) : 'Plan finish: ' + (pc.planFinish ? fmtLong(pc.planFinish) : '—'))));
+      sum.appendChild(bar(cnt.coverage, '#00b894'));
+      main.appendChild(sum);
+    }
 
     // status pills with live counts (replaces the dropdown)
     var counts = { any: items.length, NOT_STARTED: 0, LEARNING: 0, PRACTISED: 0, CONFIDENT: 0 };
@@ -1102,6 +1143,8 @@
       var num = el('span', 'qnum', 'Q' + qq.number);
       var mid = el('span', 'qmid'); add(mid, el('span', 'qt', qq.title));
       var meta = el('span', 'qmeta'); add(meta, statusChip(p.status), el('span', 'chip diff-' + qq.difficulty.toLowerCase(), qq.difficulty));
+      if (kind === 'practised') { var ci = completedInfo(qq.id); meta.appendChild(el('span', 'qm', 'Completed ' + fmt(ci.date) + (ci.via === 'challenge' ? ' · via challenge' : ''))); }
+      if (planned) { var pd = planned[qq.id]; meta.appendChild(el('span', 'qm' + (pd === D.today() || pd === 'challenge' ? ' due' : ''), pd === 'challenge' ? 'In today’s challenge' : pd ? (pd === D.today() ? 'Planned today' : 'Planned ' + fmt(pd)) : 'Not planned yet')); }
       if (p.attempt_count) meta.appendChild(el('span', 'qm', p.attempt_count + (p.attempt_count === 1 ? ' attempt' : ' attempts')));
       if (p.next_revision_at && PR.isDone(qq.id)) meta.appendChild(el('span', 'qm' + (p.next_revision_at <= D.today() ? ' due' : ''), (p.next_revision_at < D.today() ? 'Overdue · ' : 'Revise ') + fmt(p.next_revision_at)));
       mid.appendChild(meta);
@@ -1122,6 +1165,16 @@
         } else { add(es, el('div', 'ei', ''), el('h3', '', 'No matching questions'), el('p', 'muted', 'Try another word or choose a different status.')); es.appendChild(btn('Clear filters', 'btn ghost', function () { listTerm = ''; inp.value = ''; pillBtns.any.click(); diffBtns.any.click(); })); }
         box.appendChild(es); return;
       }
+      if (kind === 'practised') {
+        var byDay = {}; f.forEach(function (qq) { var d = completedInfo(qq.id).date || 'unknown'; (byDay[d] = byDay[d] || []).push(qq); });
+        Object.keys(byDay).sort().reverse().forEach(function (d) {
+          var g2 = byDay[d], sec2 = el('section', 'qgroup'); sec2.style.setProperty('--c', '#00b894');
+          var gh2 = el('div', 'qgh'); add(gh2, el('i'), el('b', '', d === 'unknown' ? 'Earlier' : fmtLong(d)), el('span', '', g2.length + (g2.length === 1 ? ' question' : ' questions')));
+          sec2.appendChild(gh2); g2.forEach(function (qq) { sec2.appendChild(row(qq)); }); box.appendChild(sec2);
+        });
+        return;
+      }
+      if (planned) f = f.slice().sort(function (x, y) { var a1 = planned[x.id] === 'challenge' ? '0' : planned[x.id] || '9', b1 = planned[y.id] === 'challenge' ? '0' : planned[y.id] || '9'; return a1 < b1 ? -1 : a1 > b1 ? 1 : x.order - y.order; });
       P.TOPICS.forEach(function (tp) {
         var g = f.filter(function (qq) { return qq.topic === tp; }); if (!g.length) return;
         var sec = el('section', 'qgroup'); sec.style.setProperty('--c', TM[tp].color);

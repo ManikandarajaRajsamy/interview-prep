@@ -225,6 +225,17 @@ const ok = (c, m) => { assert.ok(c, m); console.log('  ✓ ' + m); };
   ok(S.DayPlanner.session(jsS.id).status === 'completed' && S.DayPlanner.questionsOf(jsS.id).every(r => r.completion_status === 'completed'), 'wrongly-missed past sessions are repaired to Completed');
   ok(S.DayPlanner.session(jsS.id).completed_on === '2026-11-30', 'repaired session keeps its real completion date');
 
+  console.log('Completed / Remaining screens and live status');
+  storage = {};
+  w = boot('2026-11-30'); await settle(w); S = w.Services;
+  await go(w, '#/q/js-1'); await S.Progress.record('js-1', 4, { duration: 1 });
+  ok(/1 left|274 left/.test(w.document.querySelector('.livestat') ? w.document.querySelector('.livestat').textContent : '') && /Finish|Plan finish/.test(w.document.querySelector('.livestat').textContent), 'live status appears after completing a question (left + finish date)');
+  await go(w, '#/list/practised'); ok(/Completed questions/.test(text(w)) && /1 of 275 completed/.test(text(w)) && /Completed Mon, 30 Nov/.test(text(w).replace(/s+/g, ' ')), 'Completed screen: count and completion date per question');
+  ok(w.document.querySelectorAll('.qrow').length === 1, 'Completed screen lists only completed questions');
+  await go(w, '#/list/remaining'); ok(/274 remaining/.test(text(w)) && /Planned today/.test(text(w)) && /Planned /.test(text(w)), 'Remaining screen: count and planned day per question');
+  ok(w.document.querySelectorAll('.qrow').length === 274, 'Remaining screen lists only remaining questions');
+  ok(/Completed/.test(w.document.getElementById('sidenav').textContent), 'sidebar has a Completed entry');
+
   if (errors.length) { console.log('Console errors:\n' + errors.join('\n')); process.exit(1); }
   console.log('\nLearn E2E: all acceptance checks passed');
   process.exit(0);
